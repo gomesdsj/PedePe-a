@@ -1,0 +1,16 @@
+{
+  "name": "pedepeca-ponte-baileys-teste-local",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ponte local isolada (Baileys QR Code) exclusiva para testes locais do desenvolvedor. Nunca usada em produção/Vercel.",
+  "scripts": {
+    "start": "node servidor.mjs"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.18",
+    "pedepeca-central-whatsapp": "file:../..",
+    "pino": "^9.7.0",
+    "qrcode": "^1.5.4"
+  }
+}

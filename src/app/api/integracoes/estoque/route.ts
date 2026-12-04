@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { criarClienteSupabaseAdministrador } from "@/lib/supabase/clienteAdministrador";
 import { gerarHashChaveApi } from "@/lib/seguranca/criptografiaSegredos";
+import { validarSintaxeUrlExternaSegura } from "@/lib/seguranca/protecaoSsrf";
 
 const esquemaItemEstoquePush = z.object({
   skuExterno: z.string().trim().min(1, "skuExterno é obrigatório").max(80),
@@ -12,6 +13,16 @@ const esquemaItemEstoquePush = z.object({
   precoCentavos: z.number().int().positive("precoCentavos deve ser inteiro > 0"),
   prazoEntregaMinutos: z.number().int().min(0).max(43200).default(60),
   emEstoque: z.boolean().default(true),
+  fotoUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (valor) => validarSintaxeUrlExternaSegura(valor).valida,
+      "fotoUrl deve ser uma URL HTTPS externa válida."
+    )
+    .optional()
+    .nullable(),
 });
 
 const esquemaLotePush = z.object({
@@ -100,9 +111,17 @@ export async function POST(requisicao: Request) {
     );
   }
 
+  const corpoTexto = await requisicao.text();
+  if (Buffer.byteLength(corpoTexto, "utf8") > 2 * 1024 * 1024) {
+    return NextResponse.json(
+      { erro: "Payload excede o limite máximo de 2 MB." },
+      { status: 413 }
+    );
+  }
+
   let corpoJson: unknown;
   try {
-    corpoJson = await requisicao.json();
+    corpoJson = JSON.parse(corpoTexto);
   } catch {
     return NextResponse.json(
       { erro: "Corpo JSON inválido." },
@@ -137,7 +156,13 @@ export async function POST(requisicao: Request) {
   }
 
   const clienteAdmin = criarClienteSupabaseAdministrador();
-  const registros = pecas.map((peca) => ({
+  // Deduplica SKUs repetidos no mesmo lote Push para evitar erro PostgreSQL 21000
+  const mapaUnicoSku = new Map<string, (typeof pecas)[number]>();
+  for (const peca of pecas) {
+    mapaUnicoSku.set(peca.skuExterno, peca);
+  }
+
+  const registros = Array.from(mapaUnicoSku.values()).map((peca) => ({
     supplier_id: afiliado.afiliadoId,
     external_sku: peca.skuExterno,
     name: peca.nome,
@@ -147,6 +172,7 @@ export async function POST(requisicao: Request) {
     price_cents: peca.precoCentavos,
     delivery_minutes: peca.prazoEntregaMinutos,
     in_stock: peca.emEstoque,
+    ...(peca.fotoUrl ? { image_url: peca.fotoUrl } : {}),
   }));
 
   const { error } = await clienteAdmin

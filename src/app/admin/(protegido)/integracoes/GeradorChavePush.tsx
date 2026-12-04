@@ -35,20 +35,26 @@ export function GeradorChavePush({
   }
 
   return (
-    <div className="rounded-3xl border border-white/10 bg-[#121923] p-6">
+    <div className="superficie-card rounded-2xl p-4 sm:p-6">
       <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-400/15 text-amber-300">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-orange-200 bg-orange-50 text-orange-600 dark:border-orange-500/30 dark:bg-orange-500/15 dark:text-orange-300">
           <KeyRound className="h-5 w-5" />
         </span>
         <div>
-          <h2 className="text-base font-extrabold text-white">
+          <h2 className="text-base font-extrabold tracking-tight text-[#0f294a] dark:text-white">
             Gerar Chave de API do PedePeça (Para o ERP da Loja Enviar Estoque — Push)
           </h2>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
             Modo mais rápido e seguro: o sistema da loja envia atualizações direto
-            para <code className="text-emerald-300">POST /api/integracoes/estoque</code>{" "}
-            com <code className="text-slate-200">Authorization: Bearer &lt;chave&gt;</code>.
-            Armazenamos apenas o hash SHA-256.
+            para{" "}
+            <code className="rounded bg-slate-100 px-1 py-0.5 font-semibold text-green-800 dark:bg-[#0e1b2d] dark:text-green-300">
+              POST /api/integracoes/estoque
+            </code>{" "}
+            com{" "}
+            <code className="rounded bg-slate-100 px-1 py-0.5 font-semibold text-slate-800 dark:bg-[#0e1b2d] dark:text-slate-200">
+              Authorization: Bearer &lt;chave&gt;
+            </code>
+            . Armazenamos apenas o hash SHA-256.
           </p>
         </div>
       </div>
@@ -60,7 +66,7 @@ export function GeradorChavePush({
         <div className="flex-1">
           <label
             htmlFor="afiliado-push"
-            className="block text-xs font-semibold text-slate-300"
+            className="block text-xs font-bold text-slate-700 dark:text-slate-200"
           >
             Selecione a loja para gerar / rotacionar chave Push *
           </label>
@@ -68,7 +74,7 @@ export function GeradorChavePush({
             id="afiliado-push"
             name="afiliadoId"
             required
-            className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#0b0f14] px-3.5 py-2.5 text-sm text-white focus:border-amber-300 focus:outline-none"
+            className="mt-1.5 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 focus:border-orange-500 focus:outline-none dark:border-[#2a4365] dark:bg-[#0b1626] dark:text-white sm:text-sm"
           >
             <option value="">Selecione um afiliado...</option>
             {afiliados.map((a) => (
@@ -82,7 +88,7 @@ export function GeradorChavePush({
         <button
           type="submit"
           disabled={gerando || afiliados.length === 0}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-amber-300 disabled:opacity-60"
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-orange-700 disabled:opacity-60"
         >
           {gerando ? (
             <>
@@ -103,22 +109,22 @@ export function GeradorChavePush({
           role="status"
           className={`mt-4 rounded-2xl border p-4 text-xs ${
             estado.sucesso
-              ? "border-amber-400/40 bg-amber-400/10 text-amber-100"
-              : "border-rose-500/35 bg-rose-500/10 text-rose-200"
+              ? "border-orange-200 bg-orange-50 text-orange-950 dark:border-orange-500/35 dark:bg-orange-500/15 dark:text-orange-100"
+              : "border-red-200 bg-red-50 text-red-700 dark:border-red-500/35 dark:bg-red-500/15 dark:text-red-200"
           }`}
         >
           <p className="font-bold">{estado.mensagem}</p>
 
           {estado.chaveGeradaUmaVez && (
             <div className="mt-3 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-[#0b0f14] px-3.5 py-2.5">
-                <code className="break-all font-mono text-xs text-emerald-300">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 dark:border-[#2a4365] dark:bg-[#0b1626]">
+                <code className="break-all font-mono text-xs font-bold text-[#0f294a] dark:text-orange-300">
                   {estado.chaveGeradaUmaVez}
                 </code>
                 <button
                   type="button"
                   onClick={() => copiarChave(estado.chaveGeradaUmaVez!)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#0f294a] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#173a66] dark:bg-orange-600 dark:hover:bg-orange-500"
                 >
                   {copiado ? (
                     <>
@@ -134,11 +140,11 @@ export function GeradorChavePush({
                 </button>
               </div>
 
-              <details className="rounded-xl border border-white/10 bg-[#0b0f14]/80 p-3 text-[11px] text-slate-300">
-                <summary className="cursor-pointer font-bold text-white">
+              <details className="rounded-xl border border-slate-200 bg-white p-3 text-[11px] text-slate-700 dark:border-[#243955] dark:bg-[#0e1b2d] dark:text-slate-300">
+                <summary className="cursor-pointer font-bold text-[#0f294a] dark:text-white">
                   Ver exemplo JSON para enviar ao TI/ERP do comerciante
                 </summary>
-                <pre className="mt-2 overflow-x-auto text-[11px] text-cyan-200">
+                <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-900 p-3 text-[11px] text-orange-200">
 {`POST /api/integracoes/estoque
 Authorization: Bearer ${estado.chaveGeradaUmaVez}
 Content-Type: application/json

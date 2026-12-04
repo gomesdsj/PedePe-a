@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { criarClienteSupabaseServidor } from "@/lib/supabase/clienteServidor";
-import { verificarAdministradorServidor } from "@/lib/autenticacao/verificarAdministrador";
+import { verificarPermissaoAdminServidor } from "@/lib/autenticacao/verificarAdministrador";
 import { analisarCsvEstoque } from "@/lib/estoque/importadorCsv";
 import { extrairPrecoCentavosDeTexto } from "@/lib/utilitarios/moeda";
 import {
@@ -15,6 +15,7 @@ import {
   validarSintaxeUrlExternaSegura,
   validarUrlExternaContraSsrf,
 } from "@/lib/seguranca/protecaoSsrf";
+import { enviarArquivoParaStorageAdmin } from "@/lib/storage/uploadMidia";
 
 export interface ResultadoImportacaoCsv {
   sucesso: boolean;
@@ -60,6 +61,7 @@ const esquemaPecaAvulsa = z.object({
   condicao: z.enum(["NOVA_ORIGINAL", "PARALELA", "USADA_CDV"]),
   precoTexto: z.string().trim().min(1, "Informe o preço da peça."),
   prazoEntregaMinutos: z.coerce.number().int().min(0).max(43200),
+  fotoUrl: z.string().trim().max(500).optional().default(""),
 });
 
 const esquemaConfigIntegracao = z.object({
@@ -83,9 +85,11 @@ export async function importarCsvEstoqueAdmin(
   _estadoAnterior: ResultadoImportacaoCsv | null,
   dadosFormulario: FormData
 ): Promise<ResultadoImportacaoCsv> {
-  const verificacao = await verificarAdministradorServidor();
-  if (!verificacao.autorizado) {
-    return { sucesso: false, mensagem: "Acesso negado." };
+  const permissao = await verificarPermissaoAdminServidor(
+    "gerenciar_lojas_estoque"
+  );
+  if (!permissao.permitido) {
+    return { sucesso: false, mensagem: permissao.mensagem };
   }
 
   const afiliadoId = String(dadosFormulario.get("afiliadoId") ?? "");
@@ -148,7 +152,15 @@ export async function importarCsvEstoqueAdmin(
   const semSku = itensValidos.filter((i) => i.skuExterno === null);
 
   if (comSku.length > 0) {
-    const registrosUpsert = comSku.map((item) => ({
+    // Deduplica SKUs repetidos no mesmo CSV (mantendo a última ocorrência) para evitar erro 21000 no ON CONFLICT
+    const mapaPorSku = new Map<string, (typeof comSku)[number]>();
+    for (const item of comSku) {
+      if (item.skuExterno) {
+        mapaPorSku.set(item.skuExterno, item);
+      }
+    }
+
+    const registrosUpsert = Array.from(mapaPorSku.values()).map((item) => ({
       supplier_id: afiliadoId,
       external_sku: item.skuExterno,
       name: item.nome,
@@ -158,6 +170,7 @@ export async function importarCsvEstoqueAdmin(
       price_cents: item.precoCentavos,
       delivery_minutes: item.prazoEntregaMinutos,
       in_stock: item.emEstoque,
+      ...(item.fotoUrl ? { image_url: item.fotoUrl } : {}),
     }));
 
     const { error: erroUpsert } = await clienteSupabase
@@ -170,7 +183,7 @@ export async function importarCsvEstoqueAdmin(
       return {
         sucesso: false,
         mensagem:
-          "Erro ao importar itens com SKU. Confirme se a migração 0002_estoque_e_integracoes_api.sql já foi rodada no Supabase.",
+          "Erro ao importar itens com SKU. Confirme se as migrações 0002 e 0009 foram rodadas no Supabase.",
       };
     }
   }
@@ -186,6 +199,7 @@ export async function importarCsvEstoqueAdmin(
       price_cents: item.precoCentavos,
       delivery_minutes: item.prazoEntregaMinutos,
       in_stock: item.emEstoque,
+      ...(item.fotoUrl ? { image_url: item.fotoUrl } : {}),
     }));
 
     const { error: erroInsert } = await clienteSupabase
@@ -218,9 +232,11 @@ export async function cadastrarPecaAvulsaAdmin(
   _estadoAnterior: ResultadoIntegracaoAdmin | null,
   dadosFormulario: FormData
 ): Promise<ResultadoIntegracaoAdmin> {
-  const verificacao = await verificarAdministradorServidor();
-  if (!verificacao.autorizado) {
-    return { sucesso: false, mensagem: "Acesso negado." };
+  const permissao = await verificarPermissaoAdminServidor(
+    "gerenciar_lojas_estoque"
+  );
+  if (!permissao.permitido) {
+    return { sucesso: false, mensagem: permissao.mensagem };
   }
 
   const validacao = esquemaPecaAvulsa.safeParse({
@@ -232,6 +248,7 @@ export async function cadastrarPecaAvulsaAdmin(
     condicao: String(dadosFormulario.get("condicao") ?? "PARALELA"),
     precoTexto: String(dadosFormulario.get("precoTexto") ?? ""),
     prazoEntregaMinutos: dadosFormulario.get("prazoEntregaMinutos") ?? 60,
+    fotoUrl: String(dadosFormulario.get("fotoUrl") ?? ""),
   });
 
   if (!validacao.success) {
@@ -268,6 +285,37 @@ export async function cadastrarPecaAvulsaAdmin(
     }
   }
 
+  // Trata upload de foto da peça (Storage fotos-pecas) ou URL HTTPS informada
+  let urlFotoFinal: string | null = null;
+  const arquivoFoto = dadosFormulario.get("fotoArquivo");
+  if (arquivoFoto instanceof File && arquivoFoto.size > 0) {
+    const upload = await enviarArquivoParaStorageAdmin(
+      arquivoFoto,
+      "fotos-pecas",
+      dados.afiliadoId,
+      "IMAGEM"
+    );
+    if (!upload.sucesso || !upload.urlPublica) {
+      return {
+        sucesso: false,
+        mensagem:
+          upload.erro ?? "Não foi possível salvar a foto da peça no Storage.",
+      };
+    }
+    urlFotoFinal = upload.urlPublica;
+  } else if (dados.fotoUrl.length > 0) {
+    const checagemFoto = validarSintaxeUrlExternaSegura(dados.fotoUrl);
+    if (!checagemFoto.valida) {
+      return {
+        sucesso: false,
+        mensagem:
+          checagemFoto.motivo ??
+          "URL da foto inválida (somente links https:// são permitidos).",
+      };
+    }
+    urlFotoFinal = dados.fotoUrl;
+  }
+
   const payload = {
     supplier_id: dados.afiliadoId,
     external_sku: dados.skuExterno.length > 0 ? dados.skuExterno : null,
@@ -278,6 +326,7 @@ export async function cadastrarPecaAvulsaAdmin(
     price_cents: precoCentavos,
     delivery_minutes: dados.prazoEntregaMinutos,
     in_stock: true,
+    ...(urlFotoFinal ? { image_url: urlFotoFinal } : {}),
   };
 
   const operacao = payload.external_sku
@@ -301,8 +350,10 @@ export async function cadastrarPecaAvulsaAdmin(
 export async function alternarDisponibilidadePecaAdmin(
   dadosFormulario: FormData
 ): Promise<void> {
-  const verificacao = await verificarAdministradorServidor();
-  if (!verificacao.autorizado) return;
+  const permissao = await verificarPermissaoAdminServidor(
+    "gerenciar_lojas_estoque"
+  );
+  if (!permissao.permitido) return;
 
   const pecaId = String(dadosFormulario.get("pecaId") ?? "");
   const proximoEmEstoque = String(dadosFormulario.get("proximoEmEstoque")) === "true";
@@ -321,9 +372,11 @@ export async function salvarIntegracaoApiAdmin(
   _estadoAnterior: ResultadoIntegracaoAdmin | null,
   dadosFormulario: FormData
 ): Promise<ResultadoIntegracaoAdmin> {
-  const verificacao = await verificarAdministradorServidor();
-  if (!verificacao.autorizado) {
-    return { sucesso: false, mensagem: "Acesso negado." };
+  const permissao = await verificarPermissaoAdminServidor(
+    "gerenciar_lojas_estoque"
+  );
+  if (!permissao.permitido) {
+    return { sucesso: false, mensagem: permissao.mensagem };
   }
 
   const validacao = esquemaConfigIntegracao.safeParse({
@@ -403,7 +456,9 @@ export async function salvarIntegracaoApiAdmin(
     is_active: true,
   };
 
-  if (segredoCriptografado !== undefined) {
+  if (dados.tipoAutenticacao === "NONE") {
+    dadosBanco.encrypted_secret = null;
+  } else if (segredoCriptografado !== undefined) {
     dadosBanco.encrypted_secret = segredoCriptografado;
   }
 
@@ -431,9 +486,11 @@ export async function gerarChavePushAfiliadoAdmin(
   _estadoAnterior: ResultadoIntegracaoAdmin | null,
   dadosFormulario: FormData
 ): Promise<ResultadoIntegracaoAdmin> {
-  const verificacao = await verificarAdministradorServidor();
-  if (!verificacao.autorizado) {
-    return { sucesso: false, mensagem: "Acesso negado." };
+  const permissao = await verificarPermissaoAdminServidor(
+    "gerenciar_lojas_estoque"
+  );
+  if (!permissao.permitido) {
+    return { sucesso: false, mensagem: permissao.mensagem };
   }
 
   const afiliadoId = String(dadosFormulario.get("afiliadoId") ?? "");
@@ -477,8 +534,10 @@ export async function gerarChavePushAfiliadoAdmin(
 export async function testarConexaoApiExternaAdmin(
   dadosFormulario: FormData
 ): Promise<void> {
-  const verificacao = await verificarAdministradorServidor();
-  if (!verificacao.autorizado) return;
+  const permissao = await verificarPermissaoAdminServidor(
+    "gerenciar_lojas_estoque"
+  );
+  if (!permissao.permitido) return;
 
   const integracaoId = String(dadosFormulario.get("integracaoId") ?? "");
   if (!z.string().uuid().safeParse(integracaoId).success) return;
@@ -543,16 +602,15 @@ export async function testarConexaoApiExternaAdmin(
     }
   }
 
+  const controlador = new AbortController();
+  const temporizador = setTimeout(() => controlador.abort(), 8000);
   try {
-    const controlador = new AbortController();
-    const temporizador = setTimeout(() => controlador.abort(), 8000);
     const resposta = await fetch(checagemSsrf.url.toString(), {
       method: "GET",
       headers: cabecalhos,
       redirect: "error",
       signal: controlador.signal,
     });
-    clearTimeout(temporizador);
 
     const tipoConteudo = resposta.headers.get("content-type") ?? "desconhecido";
     if (resposta.ok) {
@@ -571,5 +629,7 @@ export async function testarConexaoApiExternaAdmin(
       "ERRO",
       "Falha de conexão, timeout (8s) ou redirecionamento bloqueado."
     );
+  } finally {
+    clearTimeout(temporizador);
   }
 }

@@ -19,7 +19,9 @@ export function ipEhPrivadoOuReservado(enderecoIp: string): boolean {
     if (a === 0 || a === 10 || a === 127) return true;
     if (a === 169 && b === 254) return true; // Cloud metadata / Link-local
     if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 0 && octetos[2] === 0) return true; // IETF Protocol Assignments
     if (a === 192 && b === 168) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true; // Benchmarking
     if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
     if (a >= 224) return true; // Multicast / Reservado
     return false;
@@ -30,6 +32,7 @@ export function ipEhPrivadoOuReservado(enderecoIp: string): boolean {
     if (
       normalizado === "::1" ||
       normalizado === "::" ||
+      normalizado.startsWith("64:ff9b:") ||
       normalizado.startsWith("fc") ||
       normalizado.startsWith("fd") ||
       normalizado.startsWith("fe8") ||
@@ -68,7 +71,20 @@ export function validarSintaxeUrlExternaSegura(urlBruta: string): {
     };
   }
 
-  const host = urlAnalisada.hostname.toLowerCase();
+  if (urlAnalisada.username || urlAnalisada.password) {
+    return {
+      valida: false,
+      motivo: "Credenciais embutidas na URL não são permitidas.",
+    };
+  }
+
+  // Remove colchetes de literais IPv6 (ex.: https://[::1]/ -> ::1)
+  const hostBruto = urlAnalisada.hostname.toLowerCase();
+  const host =
+    hostBruto.startsWith("[") && hostBruto.endsWith("]")
+      ? hostBruto.slice(1, -1)
+      : hostBruto;
+
   if (
     host === "localhost" ||
     host.endsWith(".localhost") ||
@@ -104,7 +120,11 @@ export async function validarUrlExternaContraSsrf(urlBruta: string): Promise<{
     return checagemSintaxe;
   }
 
-  const host = checagemSintaxe.url.hostname;
+  const hostBruto = checagemSintaxe.url.hostname;
+  const host =
+    hostBruto.startsWith("[") && hostBruto.endsWith("]")
+      ? hostBruto.slice(1, -1)
+      : hostBruto;
   if (net.isIP(host) !== 0) {
     return checagemSintaxe;
   }

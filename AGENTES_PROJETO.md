@@ -58,6 +58,7 @@ Basta mencionar o objetivo ou o nome do agente no chat, por exemplo:
     ├── arquiteto-mvp/SKILL.md
     ├── engenheiro-seguranca/SKILL.md
     ├── especialista-dados-supabase/SKILL.md
+    ├── especialista-erp-pecas/SKILL.md
     ├── arquiteto-integracoes-mcp/SKILL.md
     └── engenheiro-qa-testes/SKILL.md
 ```

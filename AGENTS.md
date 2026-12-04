@@ -33,7 +33,8 @@ Este projeto é um MVP de **Central de Busca e Compra de Peças Automotivas via 
 - `PROJETO_CENTRAL_WHATSAPP_PECAS.md` — Visão, stack, SQL base e checklist comercial.
 - `PLANO_PRE_CODIGO_E_FLUXO.md` — Fluxo principal do WhatsApp (máquina de estados) e roteiro pré-código.
 - `GUIA_MCP.md` — Configuração dos MCPs oficiais (Supabase/Vercel) e como criar MCP customizado.
-- `AGENTES_PROJETO.md` — Catálogo completo dos 14 agentes e skills do projeto (incluindo equipe de Front-End).
+- `ERP_PECAS_ARQUITETURA.md` — Arquitetura completa do ERP de Peças Automotivas (ficha técnica, saldos, movimentações e integração WhatsApp).
+- `AGENTES_PROJETO.md` — Catálogo completo dos 15 agentes e skills do projeto (incluindo equipe de Front-End e Especialista em ERP de Peças).
 
 ## Skills Disponíveis (`.agents/skills/`)
 Acione a skill correspondente ao domínio da tarefa antes de executá-la:
@@ -45,6 +46,7 @@ Acione a skill correspondente ao domínio da tarefa antes de executá-la:
 - `arquiteto-mvp` — Implementação full-stack limpa e didática do MVP.
 - `engenheiro-seguranca` — Auditoria AppSec, HMAC do webhook, RLS, auth `/admin` e LGPD.
 - `especialista-dados-supabase` — Migrações SQL, índices de busca (`pg_trgm`) e RLS.
+- `especialista-erp-pecas` — ERP de peças automotivas, ficha técnica, saldos físico/reservado/mínimo, margem em centavos e livro-razão `stock_movements`.
 - `arquiteto-integracoes-mcp` — Servidores MCP, WhatsApp Cloud API e Mercado Livre Afiliados.
 - `engenheiro-qa-testes` — Testes unitários/integrados, simulação de webhook e casos de borda.
 - `lider-frontend` — Coordenação geral de Front-End (Design System, mobile e desktop) com subagentes especializados.

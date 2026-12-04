@@ -20,6 +20,11 @@ export interface OpcaoBotaoEtapa {
   proximaEtapaId: string | null;
 }
 
+export interface PosicaoBlocoFluxo {
+  x: number;
+  y: number;
+}
+
 export interface EtapaFluxoBot {
   id: string;
   titulo: string;
@@ -29,6 +34,7 @@ export interface EtapaFluxoBot {
   dicaEntradaLivre?: string;
   proximaEtapaAutomaticaId: string | null;
   botoes: OpcaoBotaoEtapa[];
+  posicao?: PosicaoBlocoFluxo;
 }
 
 export interface DefinicaoFluxoBot {
@@ -51,37 +57,44 @@ export const METADADOS_TIPO_ETAPA: Record<
 > = {
   SAUDACAO_PECA: {
     rotulo: "Verificar Peça",
-    corBadge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+    corBadge:
+      "bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-500/20 dark:text-blue-200 dark:border-blue-400/30",
     descricao: "Recebe o pedido e checa disponibilidade",
   },
   CONFERENCIA_FOTO: {
     rotulo: "Foto / Chassi",
-    corBadge: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+    corBadge:
+      "bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-500/20 dark:text-sky-200 dark:border-sky-400/30",
     descricao: "Pede foto da peça antiga ou número do chassi",
   },
   CONFIRMACAO_OFERTA: {
     rotulo: "Confirmar Oferta",
-    corBadge: "bg-teal-500/15 text-teal-200 border-teal-500/30",
+    corBadge:
+      "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-200 dark:border-emerald-400/30",
     descricao: "Mostra preço, condição, garantia e prazo",
   },
   ESCOLHA_PAGAMENTO: {
     rotulo: "Pagamento",
-    corBadge: "bg-amber-400/15 text-amber-200 border-amber-400/30",
+    corBadge:
+      "bg-orange-50 text-orange-800 border-orange-200 dark:bg-orange-500/20 dark:text-orange-200 dark:border-orange-400/30",
     descricao: "Cliente escolhe Pix, Na Entrega ou Faturado",
   },
   INSTRUCAO_PIX: {
     rotulo: "Pix + Comprovante",
-    corBadge: "bg-violet-500/15 text-violet-200 border-violet-500/30",
+    corBadge:
+      "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-400/30",
     descricao: "Envia chave Pix e aguarda comprovante",
   },
   LIBERACAO_DESPACHO: {
     rotulo: "Liberar Motoboy",
-    corBadge: "bg-emerald-500/20 text-emerald-200 border-emerald-400/40",
+    corBadge:
+      "bg-green-50 text-green-800 border-green-200 dark:bg-green-500/20 dark:text-green-200 dark:border-green-400/30",
     descricao: "Confirma pedido e avisa saída para entrega",
   },
   ATENDENTE_HUMANO: {
     rotulo: "Falar no Balcão",
-    corBadge: "bg-slate-500/20 text-slate-200 border-slate-400/30",
+    corBadge:
+      "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-700/60 dark:text-slate-200 dark:border-slate-500/40",
     descricao: "Transfere a conversa para um vendedor humano",
   },
 };
@@ -430,6 +443,12 @@ const esquemaEtapaBot = z.object({
       LIMITE_BOTOES_META,
       `Cada etapa do WhatsApp pode ter no máximo ${LIMITE_BOTOES_META} botões.`
     ),
+  posicao: z
+    .object({
+      x: z.number().finite(),
+      y: z.number().finite(),
+    })
+    .optional(),
 });
 
 export const esquemaDefinicaoFluxoBot = z
@@ -503,12 +522,29 @@ export function avancarEtapaFluxoBot(
     };
   }
 
-  const textoNormalizado = entradaUsuario.trim().toLowerCase();
+  const normalizarSemAcento = (valor: string) =>
+    valor
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
 
-  // 1. Verifica se clicou/digitou exatamente um dos botões da etapa atual
-  const botaoEncontrado = etapaAtual.botoes.find(
-    (b) => b.rotulo.trim().toLowerCase() === textoNormalizado
+  const textoNormalizado = normalizarSemAcento(entradaUsuario);
+
+  // 1. Verifica se clicou/digitou um dos botões (texto exato, sem acento ou número 1/2/3)
+  let botaoEncontrado = etapaAtual.botoes.find(
+    (b) => normalizarSemAcento(b.rotulo) === textoNormalizado
   );
+
+  if (!botaoEncontrado && etapaAtual.botoes.length > 0) {
+    const matchNumero = textoNormalizado.match(/^(?:opcao\s*)?([1-9])(?:\s*[.)-])?$/);
+    if (matchNumero) {
+      const indice = Number(matchNumero[1]) - 1;
+      if (indice >= 0 && indice < etapaAtual.botoes.length) {
+        botaoEncontrado = etapaAtual.botoes[indice];
+      }
+    }
+  }
 
   let proximoId: string | null = null;
 
@@ -575,5 +611,73 @@ export function obterMensagemInicialFluxoBot(
     etapa: etapaInicial,
     texto: renderizarPreviaMensagemFluxo(etapaInicial.mensagem, variaveis),
     botoes: etapaInicial.botoes.map((b) => b.rotulo),
+  };
+}
+
+/**
+ * Organiza automaticamente os blocos do fluxo em colunas da esquerda para a direita
+ * usando busca em largura (BFS) a partir da etapa inicial.
+ */
+export function autoOrganizarPosicoesFluxo(
+  definicao: DefinicaoFluxoBot
+): DefinicaoFluxoBot {
+  const nivelPorId = new Map<string, number>();
+  const fila: string[] = [definicao.etapaInicialId];
+  nivelPorId.set(definicao.etapaInicialId, 0);
+
+  const mapaEtapas = new Map(definicao.etapas.map((e) => [e.id, e]));
+
+  while (fila.length > 0) {
+    const idAtual = fila.shift()!;
+    const nivelAtual = nivelPorId.get(idAtual) ?? 0;
+    const etapa = mapaEtapas.get(idAtual);
+    if (!etapa) continue;
+
+    const destinos: string[] = [];
+    for (const botao of etapa.botoes) {
+      if (botao.proximaEtapaId) destinos.push(botao.proximaEtapaId);
+    }
+    if (etapa.aguardarEntradaLivre && etapa.proximaEtapaAutomaticaId) {
+      destinos.push(etapa.proximaEtapaAutomaticaId);
+    }
+
+    for (const dest of destinos) {
+      if (mapaEtapas.has(dest) && !nivelPorId.has(dest)) {
+        nivelPorId.set(dest, nivelAtual + 1);
+        fila.push(dest);
+      }
+    }
+  }
+
+  // Etapas desconectadas vão para uma coluna extra organizada
+  let maiorNivel = 0;
+  for (const n of nivelPorId.values()) {
+    if (n > maiorNivel) maiorNivel = n;
+  }
+  for (const etapa of definicao.etapas) {
+    if (!nivelPorId.has(etapa.id)) {
+      nivelPorId.set(etapa.id, maiorNivel + 1);
+    }
+  }
+
+  const contagemPorColuna = new Map<number, number>();
+  const LARGURA_COLUNA = 330;
+  const ALTURA_LINHA = 260;
+
+  return {
+    ...definicao,
+    etapas: definicao.etapas.map((etapa) => {
+      const coluna = nivelPorId.get(etapa.id) ?? 0;
+      const linha = contagemPorColuna.get(coluna) ?? 0;
+      contagemPorColuna.set(coluna, linha + 1);
+
+      return {
+        ...etapa,
+        posicao: {
+          x: 48 + coluna * LARGURA_COLUNA,
+          y: 48 + linha * ALTURA_LINHA,
+        },
+      };
+    }),
   };
 }

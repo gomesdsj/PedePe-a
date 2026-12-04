@@ -1,31 +1,82 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
+  :root {
+    --cor-fundo: #f3f5f8;
+    --cor-superficie: #ffffff;
+    --cor-superficie-elevada: #f8fafc;
+    --cor-borda: #dce3ec;
+    --cor-texto: #0f172a;
+    --cor-marca-marinho: #0f294a;
+    --cor-marca-laranja: #ea580c;
+    --cor-whatsapp: #16a34a;
+  }
+
+  .dark {
+    --cor-fundo: #0b1626;
+    --cor-superficie: #122136;
+    --cor-superficie-elevada: #192d48;
+    --cor-borda: #243955;
+    --cor-texto: #f1f5f9;
+  }
+
   html {
     scroll-behavior: smooth;
-    color-scheme: dark;
+    color-scheme: light;
     -webkit-tap-highlight-color: transparent;
   }
 
+  html.dark {
+    color-scheme: dark;
+  }
+
   body {
-    background-color: #090d12;
-    color: #f1f5f9;
+    background-color: var(--cor-fundo);
+    color: var(--cor-texto);
     overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* Foco acessível visível no teclado em todo o app */
   :focus-visible {
-    outline: 2px solid #10b981;
+    outline: 2px solid #ea580c;
     outline-offset: 2px;
   }
 }
 
-/* Scrollbar discreta e elegante no tema escuro (Windows / macOS / Linux) */
+/* Superfícies comerciais adaptáveis (Claro de Balcão / Escuro Automotivo Aço-Marinho) */
+.superficie-card {
+  background-color: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 24px -18px rgba(15, 41, 74, 0.16);
+}
+
+.dark .superficie-card {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.05),
+    0 12px 28px -16px rgba(2, 6, 23, 0.7);
+}
+
+.superficie-elevada {
+  background-color: var(--cor-superficie-elevada);
+  border: 1px solid var(--cor-borda);
+}
+
+.numero-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Scrollbar discreta nos dois modos */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+  scrollbar-color: rgba(15, 41, 74, 0.22) transparent;
+}
+
+.dark * {
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -38,25 +89,51 @@
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: rgba(148, 163, 184, 0.24);
+  background-color: rgba(15, 41, 74, 0.2);
   border-radius: 9999px;
 }
 
-*::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(148, 163, 184, 0.42);
+.dark *::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.28);
 }
 
-/* Fundo autêntico discreto de conversa WhatsApp Dark */
-.fundo-whatsapp-dark {
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(15, 41, 74, 0.38);
+}
+
+.dark *::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(148, 163, 184, 0.45);
+}
+
+/* Fundo autêntico de conversa WhatsApp (Claro real -> Escuro real no modo .dark) */
+.fundo-whatsapp-claro {
+  background-color: #efeae2;
+  background-image:
+    radial-gradient(rgba(15, 41, 74, 0.055) 1px, transparent 1px),
+    radial-gradient(rgba(22, 163, 74, 0.045) 1px, transparent 1px);
+  background-size: 24px 24px;
+  background-position: 0 0, 12px 12px;
+}
+
+.dark .fundo-whatsapp-claro {
   background-color: #0b141a;
   background-image:
-    radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    radial-gradient(rgba(16, 185, 129, 0.025) 1px, transparent 1px);
-  background-size: 22px 22px;
-  background-position: 0 0, 11px 11px;
+    radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    radial-gradient(rgba(37, 211, 102, 0.03) 1px, transparent 1px);
 }
 
-/* Espaçamento seguro para barra inferior em iPhones / Androids com gestos */
+/* Quadro pontilhado do desenhador de fluxos (Claro e Escuro) */
+.fundo-canvas-fluxo {
+  background-color: #f8fafc;
+  background-image: radial-gradient(#cbd5e1 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+}
+
+.dark .fundo-canvas-fluxo {
+  background-color: #091322;
+  background-image: radial-gradient(rgba(148, 163, 184, 0.24) 1.1px, transparent 1.1px);
+}
+
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }

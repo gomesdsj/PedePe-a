@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { criarClienteSupabaseServidor } from "@/lib/supabase/clienteServidor";
-import { verificarAdministradorServidor } from "@/lib/autenticacao/verificarAdministrador";
+import { verificarPermissaoAdminServidor } from "@/lib/autenticacao/verificarAdministrador";
 import {
   dividirListaTexto,
   esquemaAlterarPlanoAfiliado,
@@ -28,11 +28,13 @@ export async function cadastrarAfiliadoAdmin(
   _estadoAnterior: ResultadoAcaoAdmin | null,
   dadosFormulario: FormData
 ): Promise<ResultadoAcaoAdmin> {
-  const verificacao = await verificarAdministradorServidor();
-  if (!verificacao.autorizado) {
+  const permissao = await verificarPermissaoAdminServidor(
+    "gerenciar_lojas_estoque"
+  );
+  if (!permissao.permitido) {
     return {
       sucesso: false,
-      mensagem: "Acesso negado: somente administradores podem cadastrar lojas.",
+      mensagem: permissao.mensagem,
     };
   }
 
@@ -110,8 +112,10 @@ export async function cadastrarAfiliadoAdmin(
 export async function alternarStatusAtivoAfiliado(
   dadosFormulario: FormData
 ): Promise<void> {
-  const verificacao = await verificarAdministradorServidor();
-  if (!verificacao.autorizado) {
+  const permissao = await verificarPermissaoAdminServidor(
+    "gerenciar_lojas_estoque"
+  );
+  if (!permissao.permitido) {
     return;
   }
 
@@ -137,8 +141,10 @@ export async function alternarStatusAtivoAfiliado(
 export async function atualizarPlanoAfiliado(
   dadosFormulario: FormData
 ): Promise<void> {
-  const verificacao = await verificarAdministradorServidor();
-  if (!verificacao.autorizado) {
+  const permissao = await verificarPermissaoAdminServidor(
+    "gerenciar_lojas_estoque"
+  );
+  if (!permissao.permitido) {
     return;
   }
 
@@ -164,8 +170,8 @@ export async function atualizarPlanoAfiliado(
 export async function atualizarStatusPedidoAdmin(
   dadosFormulario: FormData
 ): Promise<void> {
-  const verificacao = await verificarAdministradorServidor();
-  if (!verificacao.autorizado) {
+  const permissao = await verificarPermissaoAdminServidor("visualizar_pedidos");
+  if (!permissao.permitido) {
     return;
   }
 

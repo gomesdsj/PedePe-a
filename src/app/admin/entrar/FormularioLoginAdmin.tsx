@@ -47,7 +47,7 @@ export function FormularioLoginAdmin() {
       <div>
         <label
           htmlFor="email-admin"
-          className="block text-xs font-semibold text-slate-300"
+          className="block text-xs font-bold text-slate-700 dark:text-slate-200"
         >
           E-mail do administrador
         </label>
@@ -60,14 +60,14 @@ export function FormularioLoginAdmin() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="seu-email@dominio.com"
-          className="mt-1.5 min-h-[46px] w-full rounded-xl border border-white/15 bg-[#0b0f14] px-3.5 py-2.5 text-base text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none sm:text-sm"
+          className="mt-1.5 min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:outline-none dark:border-[#2a4365] dark:bg-[#0b1626] dark:text-white dark:placeholder:text-slate-500 sm:text-sm"
         />
       </div>
 
       <div>
         <label
           htmlFor="senha-admin"
-          className="block text-xs font-semibold text-slate-300"
+          className="block text-xs font-bold text-slate-700 dark:text-slate-200"
         >
           Senha
         </label>
@@ -80,14 +80,14 @@ export function FormularioLoginAdmin() {
           value={senha}
           onChange={(e) => setSenha(e.target.value)}
           placeholder="••••••••"
-          className="mt-1.5 min-h-[46px] w-full rounded-xl border border-white/15 bg-[#0b0f14] px-3.5 py-2.5 text-base text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none sm:text-sm"
+          className="mt-1.5 min-h-[46px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base text-slate-900 placeholder:text-slate-400 focus:border-orange-500 focus:outline-none dark:border-[#2a4365] dark:bg-[#0b1626] dark:text-white dark:placeholder:text-slate-500 sm:text-sm"
         />
       </div>
 
       {erroMensagem && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+          className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700 dark:border-red-500/35 dark:bg-red-500/15 dark:text-red-200"
         >
           {erroMensagem}
         </div>
@@ -96,7 +96,7 @@ export function FormularioLoginAdmin() {
       <button
         type="submit"
         disabled={carregando}
-        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-extrabold text-slate-950 transition hover:bg-emerald-400 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#0f294a] px-4 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#173a66] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-orange-600 dark:hover:bg-orange-500"
       >
         {carregando ? (
           <>

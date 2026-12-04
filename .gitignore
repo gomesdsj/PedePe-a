@@ -20,3 +20,7 @@ pnpm-debug.log*
 .DS_Store
 Thumbs.db
 .vercel/
+
+# Sessão e dependências da ponte local de testes (Baileys — NUNCA subir no Git)
+ferramentas/ponte-baileys-teste/node_modules/
+ferramentas/ponte-baileys-teste/.sessao-baileys-local/

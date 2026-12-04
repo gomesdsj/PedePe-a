@@ -18,7 +18,10 @@ export async function middleware(requisicao: NextRequest) {
   const chavePublica = process.env.NEXT_PUBLIC_BANCO_SUPABASE_CHAVE_PUBLICA;
 
   if (!urlBanco || !chavePublica) {
-    return NextResponse.next();
+    return new NextResponse(
+      "Serviço temporariamente indisponível: variáveis do Supabase ausentes.",
+      { status: 503 }
+    );
   }
 
   let resposta = NextResponse.next({

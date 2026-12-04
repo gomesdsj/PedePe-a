@@ -1,6 +1,7 @@
 import type { CondicaoPeca } from "@/types/dominio";
 import { extrairPrecoCentavosDeTexto } from "@/lib/utilitarios/moeda";
 import { normalizarTextoComparacao } from "@/lib/utilitarios/telefone";
+import { validarUrlHttpsPublicaSintaxe } from "@/lib/seguranca/urlPublicaSintaxe";
 
 export interface ItemPecaImportada {
   skuExterno: string | null;
@@ -11,6 +12,7 @@ export interface ItemPecaImportada {
   precoCentavos: number;
   prazoEntregaMinutos: number;
   emEstoque: boolean;
+  fotoUrl: string | null;
 }
 
 export interface ErroLinhaCsv {
@@ -24,10 +26,10 @@ export interface ResultadoAnaliseCsv {
 }
 
 export const MODELO_CSV_ESTOQUE = [
-  "sku_externo;nome;codigo_oem;marca_carro;condicao;preco;prazo_minutos;em_estoque",
-  "SKU-001;Farol Direito Onix 2021;52165214;Chevrolet;PARALELA;410,00;45;sim",
-  "SKU-002;Pastilha Freio Dianteira Gol G6;5U0698151;Volkswagen;NOVA_ORIGINAL;165,90;30;sim",
-  "SKU-003;Para-choque Dianteiro HB20 2020;86511R1000;Hyundai;USADA_CDV;320,00;60;sim",
+  "sku_externo;nome;codigo_oem;marca_carro;condicao;preco;prazo_minutos;em_estoque;foto_url",
+  "SKU-001;Farol Direito Onix 2021;52165214;Chevrolet;PARALELA;410,00;45;sim;",
+  "SKU-002;Pastilha Freio Dianteira Gol G6;5U0698151;Volkswagen;NOVA_ORIGINAL;165,90;30;sim;",
+  "SKU-003;Para-choque Dianteiro HB20 2020;86511R1000;Hyundai;USADA_CDV;320,00;60;sim;",
 ].join("\n");
 
 function normalizarCondicaoPeca(valorBruto: string): CondicaoPeca | null {
@@ -158,6 +160,7 @@ export function analisarCsvEstoque(
     "delivery_minutes",
   ]);
   const idxEstoque = encontrarIndice(["em_estoque", "estoque", "disponivel", "in_stock"]);
+  const idxFoto = encontrarIndice(["foto_url", "foto", "imagem", "image_url", "url_foto"]);
 
   if (idxNome === -1 || idxPreco === -1) {
     return {
@@ -198,10 +201,10 @@ export function analisarCsvEstoque(
 
     const precoBruto = celulas[idxPreco] ?? "";
     const precoCentavos = extrairPrecoCentavosDeTexto(precoBruto);
-    if (!precoCentavos) {
+    if (!precoCentavos || precoCentavos > 100_000_000) {
       errosLinha.push({
         linha: numeroLinha,
-        motivo: `Preço inválido ("${precoBruto}"). Use ex.: 320,50.`,
+        motivo: `Preço inválido ou acima do limite ("${precoBruto}"). Use ex.: 320,50.`,
       });
       continue;
     }
@@ -219,7 +222,9 @@ export function analisarCsvEstoque(
     const prazoBruto = idxPrazo >= 0 ? (celulas[idxPrazo] ?? "") : "60";
     const prazoNumero = Number(prazoBruto.replace(/\D/g, "") || "60");
     const prazoEntregaMinutos =
-      Number.isFinite(prazoNumero) && prazoNumero >= 0 ? prazoNumero : 60;
+      Number.isFinite(prazoNumero) && prazoNumero >= 0
+        ? Math.min(prazoNumero, 43_200)
+        : 60;
 
     const skuExterno =
       idxSku >= 0 && (celulas[idxSku] ?? "").trim().length > 0
@@ -237,6 +242,13 @@ export function analisarCsvEstoque(
       idxEstoque >= 0
         ? interpretarBooleanoEstoque(celulas[idxEstoque] ?? "sim")
         : true;
+    const fotoBruta = idxFoto >= 0 ? (celulas[idxFoto] ?? "").trim() : "";
+    const fotoUrl =
+      fotoBruta.length > 0 &&
+      fotoBruta.length <= 500 &&
+      validarUrlHttpsPublicaSintaxe(fotoBruta).valida
+        ? fotoBruta
+        : null;
 
     itensValidos.push({
       skuExterno,
@@ -247,6 +259,7 @@ export function analisarCsvEstoque(
       precoCentavos,
       prazoEntregaMinutos,
       emEstoque,
+      fotoUrl,
     });
   }
 

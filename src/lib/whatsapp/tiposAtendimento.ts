@@ -13,6 +13,8 @@ export type StatusEntregaMensagem =
   | "ENTREGUE"
   | "FALHA";
 
+export type TipoMidiaMensagem = "TEXTO" | "IMAGEM" | "AUDIO";
+
 export interface MensagemHistoricoConversa {
   id: string;
   tipoRemetente: TipoRemetenteHistorico;
@@ -22,6 +24,10 @@ export interface MensagemHistoricoConversa {
   dataIso?: string;
   botoes?: string[];
   statusEntrega?: StatusEntregaMensagem;
+  tipoMidia?: TipoMidiaMensagem;
+  urlMidia?: string | null;
+  mimeMidia?: string | null;
+  duracaoSegundos?: number | null;
 }
 
 export interface DetalheConversaAtendimento {
