@@ -23,12 +23,17 @@ Este projeto é um MVP de **Central de Busca e Compra de Peças Automotivas via 
    - Disparos para afiliados fora da janela de 24h devem usar Template de Utilidade aprovado.
 5. **Mercado Livre Afiliados:**
    - Utilizar apenas como **Opção 3 ou Fallback** para peças novas, sem canibalizar afiliados locais pagantes.
+6. **Versionamento, Deploys e Rollback (GitHub / Vercel):**
+   - Todo commit/deploy deve usar mensagem clara em **português do Brasil** descrevendo exatamente **o módulo e o que foi feito** no padrão `<tipo>(<modulo>): <resumo objetivo>` (ex.: `feat(webhook): valida assinatura HMAC da Meta e idempotencia wamid`, `fix(admin): ajusta rolagem interna do chat`).
+   - A cada entrega/deploy relevante, criar uma **tag Git anotada** com versão e nome descritivo (ex.: `v0.1.0-mvp-base-admin-whatsapp`, `v0.2.0-webhook-meta`), registrar as mudanças em `CHANGELOG.md` e subir com `git push --tags`, facilitando o rollback imediato em caso de bug.
+   - Sempre informar no chat o **hash do commit**, a **tag** e o resumo do que entrou naquela entrega.
 
 ## Documentos Principais do Workspace
+- `CHANGELOG.md` — Histórico de versões/deploys e comandos rápidos de rollback.
 - `PROJETO_CENTRAL_WHATSAPP_PECAS.md` — Visão, stack, SQL base e checklist comercial.
 - `PLANO_PRE_CODIGO_E_FLUXO.md` — Fluxo principal do WhatsApp (máquina de estados) e roteiro pré-código.
 - `GUIA_MCP.md` — Configuração dos MCPs oficiais (Supabase/Vercel) e como criar MCP customizado.
-- `AGENTES_PROJETO.md` — Catálogo completo dos 10 agentes e skills do projeto.
+- `AGENTES_PROJETO.md` — Catálogo completo dos 14 agentes e skills do projeto (incluindo equipe de Front-End).
 
 ## Skills Disponíveis (`.agents/skills/`)
 Acione a skill correspondente ao domínio da tarefa antes de executá-la:
