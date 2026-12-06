@@ -86,7 +86,14 @@ export default function PaginaPrivacidade() {
               &quot;excluir meus dados&quot;
             </strong>{" "}
             no WhatsApp oficial da central ou entrando em contato com a administração do
-            PedePeça.
+            PedePeça. Consulte também nossos{" "}
+            <Link
+              href="/termos"
+              className="font-bold text-orange-600 underline hover:text-orange-700 dark:text-orange-400"
+            >
+              Termos de Uso
+            </Link>
+            .
           </p>
         </section>
       </div>

@@ -614,12 +614,18 @@ export default function PaginaInicialPedePeca() {
             <strong className="text-[#0f294a] dark:text-white">PedePeça</strong>{" "}
             — Criciúma (SC), São Leopoldo (RS) e Novo Hamburgo (RS).
           </p>
-          <div className="flex items-center gap-5 font-semibold">
+          <div className="flex flex-wrap items-center justify-center gap-5 font-semibold">
             <Link
               href="/privacidade"
               className="transition hover:text-[#0f294a] dark:hover:text-white"
             >
               Política de Privacidade (LGPD)
+            </Link>
+            <Link
+              href="/termos"
+              className="transition hover:text-[#0f294a] dark:hover:text-white"
+            >
+              Termos de Uso
             </Link>
             <Link
               href="/admin/entrar"
