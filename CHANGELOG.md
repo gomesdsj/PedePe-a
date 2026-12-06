@@ -4,7 +4,17 @@
 
 ---
 
-## `v0.2.0-whatsapp-ia-erp-fluxos-filas` *(Deploy em produção)*
+## `v0.2.1-encerramento-arquivo-protocolo-compra` *(Deploy em produção)*
+- **Protocolo da Conversa a partir do Momento da Compra (`PP-AAAAMMDD-NNNN`):**
+  - Emissão automática pelo motor do WhatsApp (`orquestradorRespostaAutomatica.ts`) assim que o cliente confirma a peça, entra em escolha de pagamento/Pix/despacho ou envia comprovante, além de botão manual **Gerar e Enviar Protocolo** na Central WhatsApp (`/admin`) e variável `{{protocolo}}` no editor de fluxos.
+- **Botão Encerrar + Arquivo Permanente de Conversas (`/admin/arquivados`):**
+  - Botão **Encerrar** na Central WhatsApp (`/admin`) com modal de motivo (`Compra concluída`, `Cotação enviada`, `Peça indisponível`, `Dúvida resolvida`, `Cancelado`), observação interna e envio opcional da mensagem de despedida com protocolo ao cliente.
+  - Nova tela **Conversas Arquivadas (`/admin/arquivados`)** com KPIs, busca por número do protocolo (`PP-...`), cliente, telefone ou conteúdo, visualização completa das mensagens/fotos/áudios preservados e botão **Reabrir na Central**.
+  - Reabertura automática de sessão nos webhooks (Meta Oficial e Baileys Local) caso o cliente mande uma nova mensagem após o encerramento, mantendo o ciclo anterior arquivado separadamente.
+- **Ponte Baileys Local (`ferramentas/ponte-baileys-teste/servidor.mjs`):** uso prioritário de `fetchLatestWaWebVersion` eliminando erro `405` na reconexão automática.
+- **Migração SQL:** `0013_protocolo_compra_e_conversas_arquivadas.sql` (`archived_conversations`, `protocol_number`, `status` em `whatsapp_sessions` e `archive_id` em `whatsapp_messages`, com RLS granular).
+
+## `v0.2.0-whatsapp-ia-erp-fluxos-filas` (`66b2e8f`)
 - **Sidebar com Submenus Expansíveis + Back-end Completo de Configurações:**
   - **Atendimento:** `Central WhatsApp` (`/admin`), nova tela **Mensagens Rápidas** (`/admin/mensagens-rapidas` com atalhos `/comando`, variáveis `{nome}`/`{peca}`, filtros e integração ao vivo no chat ao digitar `/`) e `Pedidos`.
   - **WhatsApp, Bot e IA:** `API WhatsApp e Canais` (`/admin/canais`), `Fluxo do Chatbot` (`/admin/fluxos`) e nova tela **Chatbot com IA** (`/admin/chatbot-ia` com Google Gemini, OpenAI, Anthropic ou API compatível com proteção anti-SSRF, API Key criptografada em AES-256-GCM, prompt do balcão, horário comercial, gatilhos de transbordo para humano e simulador real).

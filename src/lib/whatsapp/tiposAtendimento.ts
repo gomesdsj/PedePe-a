@@ -40,6 +40,8 @@ export interface DetalheConversaAtendimento {
   etapaAtual: string;
   botPausado: boolean;
   atendenteResponsavel: string | null;
+  numeroProtocolo?: string | null;
+  compraIniciadaEm?: string | null;
   ehDemonstracao: boolean;
   ultimaMensagemPreview: string;
   ultimoHorario: string;

@@ -15,12 +15,22 @@ import {
 } from "@/lib/whatsapp/tiposAtendimento";
 import { enviarArquivoParaStorageAdmin } from "@/lib/storage/uploadMidia";
 import { normalizarTelefoneBrasil } from "@/lib/utilitarios/telefone";
+import {
+  esquemaEncerrarConversa,
+  esquemaGerarProtocoloManual,
+  gerarNumeroProtocoloCompra,
+  montarMensagemEncerramentoWhatsapp,
+  type MotivoEncerramentoConversa,
+} from "@/lib/whatsapp/protocoloEArquivo";
+import { redirect } from "next/navigation";
 
 export interface ResultadoAcaoAtendimento {
   sucesso: boolean;
   mensagem: string;
   statusEntrega?: StatusEntregaMensagem;
   urlMidia?: string;
+  numeroProtocolo?: string | null;
+  arquivoId?: string;
 }
 
 async function enviarTextoViaMetaSeConfigurado(
@@ -380,4 +390,426 @@ export async function enviarMidiaAtendenteAdmin(
               ? "Foto salva no histórico do atendimento."
               : "Áudio salvo no histórico do atendimento.",
   };
+}
+
+/**
+ * Gera (ou retorna se já existir) o número de protocolo de compra para a conversa
+ * ativa e, opcionalmente, envia o protocolo ao cliente no WhatsApp.
+ */
+export async function gerarProtocoloCompraConversaAdmin(entrada: {
+  telefone: string;
+  enviarAoCliente?: boolean;
+}): Promise<ResultadoAcaoAtendimento> {
+  const permissao = await verificarPermissaoAdminServidor("atender_whatsapp");
+  if (!permissao.permitido) {
+    return { sucesso: false, mensagem: permissao.mensagem };
+  }
+
+  const validacao = esquemaGerarProtocoloManual.safeParse({
+    telefone: entrada.telefone,
+    enviarAoCliente: entrada.enviarAoCliente ?? true,
+  });
+
+  if (!validacao.success) {
+    return {
+      sucesso: false,
+      mensagem:
+        validacao.error.issues[0]?.message ?? "Telefone inválido para protocolo.",
+    };
+  }
+
+  const { telefone, enviarAoCliente } = validacao.data;
+  const supabase = await criarClienteSupabaseServidor();
+
+  const { data: sessao, error: erroSessao } = await supabase
+    .from("whatsapp_sessions")
+    .select("phone, protocol_number, purchase_started_at")
+    .eq("phone", telefone)
+    .maybeSingle();
+
+  if (erroSessao) {
+    return {
+      sucesso: false,
+      mensagem:
+        "Colunas de protocolo ainda não existem. Rode a migração 0013_protocolo_compra_e_conversas_arquivadas.sql no Supabase.",
+    };
+  }
+
+  const protocoloFinal =
+    sessao?.protocol_number || gerarNumeroProtocoloCompra();
+  const inicioCompra = sessao?.purchase_started_at || new Date().toISOString();
+
+  if (!sessao?.protocol_number) {
+    const { error: erroUpdate } = await supabase
+      .from("whatsapp_sessions")
+      .update({
+        protocol_number: protocoloFinal,
+        purchase_started_at: inicioCompra,
+        status: "ABERTA",
+      })
+      .eq("phone", telefone);
+
+    if (erroUpdate) {
+      return {
+        sucesso: false,
+        mensagem: "Não foi possível gravar o protocolo na sessão.",
+      };
+    }
+
+    await supabase.from("whatsapp_messages").insert({
+      phone: telefone,
+      sender_type: "SISTEMA",
+      sender_label: "Protocolo de Compra",
+      body: `📋 Protocolo de compra gerado por ${permissao.email}: ${protocoloFinal}`,
+      delivery_status: "REGISTRADA",
+    });
+  }
+
+  let statusEntrega: StatusEntregaMensagem = "REGISTRADA";
+  if (enviarAoCliente) {
+    const textoProtocolo = `📋 *Protocolo da sua compra PedePeça:* ${protocoloFinal}\n\nGuarde este número para acompanhar a confirmação, o pagamento e a entrega da sua peça!`;
+    const envio = await enviarTextoViaMetaSeConfigurado(
+      telefone,
+      textoProtocolo
+    );
+    statusEntrega = envio.status;
+
+    await supabase.from("whatsapp_messages").insert({
+      phone: telefone,
+      sender_type: "ATENDENTE",
+      sender_label: `Atendente (${permissao.email})`,
+      body: textoProtocolo,
+      delivery_status: statusEntrega,
+      wamid: envio.wamid ?? null,
+    });
+
+    await supabase
+      .from("whatsapp_sessions")
+      .update({ last_message_preview: `📋 Protocolo: ${protocoloFinal}` })
+      .eq("phone", telefone);
+  }
+
+  revalidatePath("/admin");
+
+  return {
+    sucesso: true,
+    numeroProtocolo: protocoloFinal,
+    statusEntrega,
+    mensagem: enviarAoCliente
+      ? `Protocolo ${protocoloFinal} gerado e enviado ao cliente no WhatsApp!`
+      : `Protocolo de compra ${protocoloFinal} gerado com sucesso!`,
+  };
+}
+
+/**
+ * Encerra a conversa ativa, arquiva todas as mensagens e metadados (incluindo
+ * o nº de protocolo de compra) em `archived_conversations` e limpa a conversa
+ * da caixa ativa em `/admin`.
+ */
+export async function encerrarEArquivarConversaAdmin(entrada: {
+  telefone: string;
+  motivo: MotivoEncerramentoConversa;
+  observacoes?: string;
+  enviarMensagemCliente?: boolean;
+  gerarProtocoloSeAusente?: boolean;
+}): Promise<ResultadoAcaoAtendimento> {
+  const permissao = await verificarPermissaoAdminServidor("atender_whatsapp");
+  if (!permissao.permitido) {
+    return { sucesso: false, mensagem: permissao.mensagem };
+  }
+
+  const validacao = esquemaEncerrarConversa.safeParse({
+    telefone: entrada.telefone,
+    motivo: entrada.motivo,
+    observacoes: entrada.observacoes ?? "",
+    enviarMensagemCliente: entrada.enviarMensagemCliente ?? true,
+    gerarProtocoloSeAusente: entrada.gerarProtocoloSeAusente ?? false,
+  });
+
+  if (!validacao.success) {
+    return {
+      sucesso: false,
+      mensagem:
+        validacao.error.issues[0]?.message ??
+        "Dados inválidos para encerramento da conversa.",
+    };
+  }
+
+  const {
+    telefone,
+    motivo,
+    observacoes,
+    enviarMensagemCliente,
+    gerarProtocoloSeAusente,
+  } = validacao.data;
+
+  const supabase = await criarClienteSupabaseServidor();
+
+  const { data: sessao, error: erroSessao } = await supabase
+    .from("whatsapp_sessions")
+    .select(
+      "phone, role, context, queue_id, protocol_number, purchase_started_at, updated_at"
+    )
+    .eq("phone", telefone)
+    .maybeSingle();
+
+  if (erroSessao) {
+    return {
+      sucesso: false,
+      mensagem:
+        "Rode a migração 0013_protocolo_compra_e_conversas_arquivadas.sql no Supabase antes de encerrar e arquivar conversas.",
+    };
+  }
+
+  const [{ data: msgsAtivas }, { data: oficina }, { data: loja }, { data: fila }] =
+    await Promise.all([
+      supabase
+        .from("whatsapp_messages")
+        .select(
+          "id, sender_type, sender_label, body, interactive_buttons, delivery_status, media_type, media_url, media_mime_type, media_duration_seconds, created_at"
+        )
+        .eq("phone", telefone)
+        .is("archive_id", null)
+        .order("created_at", { ascending: true })
+        .limit(500),
+      supabase
+        .from("workshops")
+        .select("name, city")
+        .eq("phone", telefone)
+        .maybeSingle(),
+      supabase
+        .from("suppliers")
+        .select("name, city")
+        .eq("phone", telefone)
+        .maybeSingle(),
+      sessao?.queue_id
+        ? supabase
+            .from("service_queues")
+            .select("name")
+            .eq("id", sessao.queue_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
+
+  let protocoloFinal: string | null = sessao?.protocol_number ?? null;
+  let compraIniciadaEm: string | null = sessao?.purchase_started_at ?? null;
+
+  if (!protocoloFinal && (motivo === "COMPRA_CONCLUIDA" || gerarProtocoloSeAusente)) {
+    protocoloFinal = gerarNumeroProtocoloCompra();
+    compraIniciadaEm = compraIniciadaEm || new Date().toISOString();
+  }
+
+  const contextoAtual =
+    sessao?.context && typeof sessao.context === "object"
+      ? (sessao.context as Record<string, unknown>)
+      : {};
+  const nomePerfil =
+    typeof contextoAtual.nomePerfilWhatsapp === "string"
+      ? contextoAtual.nomePerfilWhatsapp.trim()
+      : "";
+
+  const papelCliente: "OFICINA" | "LOJISTA" =
+    sessao?.role === "SUPPLIER" ? "LOJISTA" : "OFICINA";
+  const nomeCliente =
+    (papelCliente === "LOJISTA" ? loja?.name : oficina?.name) ||
+    nomePerfil ||
+    (papelCliente === "LOJISTA" ? "Lojista WhatsApp" : "Oficina WhatsApp");
+  const cidadeCliente =
+    (papelCliente === "LOJISTA" ? loja?.city : oficina?.city) ||
+    "Cidade não informada";
+
+  const snapshotMensagens = (msgsAtivas ?? []).map((m) => ({
+    id: m.id,
+    tipoRemetente: m.sender_type,
+    nomeRemetente: m.sender_label,
+    texto: m.body,
+    horario: new Intl.DateTimeFormat("pt-BR", {
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(m.created_at)),
+    dataIso: m.created_at,
+    botoes: Array.isArray(m.interactive_buttons)
+      ? m.interactive_buttons
+      : undefined,
+    statusEntrega: m.delivery_status,
+    tipoMidia: m.media_type ?? "TEXTO",
+    urlMidia: m.media_url ?? null,
+    mimeMidia: m.media_mime_type ?? null,
+    duracaoSegundos: m.media_duration_seconds ?? null,
+  }));
+
+  // Opcionalmente envia mensagem de encerramento (com protocolo) ao cliente
+  if (enviarMensagemCliente) {
+    const textoDespedida = montarMensagemEncerramentoWhatsapp({
+      protocolo: protocoloFinal,
+      motivo,
+    });
+    const envio = await enviarTextoViaMetaSeConfigurado(
+      telefone,
+      textoDespedida
+    );
+    const agoraIso = new Date().toISOString();
+
+    await supabase.from("whatsapp_messages").insert({
+      phone: telefone,
+      sender_type: "ATENDENTE",
+      sender_label: `Encerramento (${permissao.email})`,
+      body: textoDespedida,
+      delivery_status: envio.status,
+      wamid: envio.wamid ?? null,
+    });
+
+    snapshotMensagens.push({
+      id: `enc-${Date.now()}`,
+      tipoRemetente: "ATENDENTE",
+      nomeRemetente: `Encerramento (${permissao.email})`,
+      texto: textoDespedida,
+      horario: new Intl.DateTimeFormat("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(new Date(agoraIso)),
+      dataIso: agoraIso,
+      botoes: undefined,
+      statusEntrega: envio.status,
+      tipoMidia: "TEXTO",
+      urlMidia: null,
+      mimeMidia: null,
+      duracaoSegundos: null,
+    });
+  }
+
+  const iniciadaEm =
+    snapshotMensagens[0]?.dataIso ?? sessao?.updated_at ?? new Date().toISOString();
+  const ultimaPreview =
+    snapshotMensagens[snapshotMensagens.length - 1]?.texto?.slice(0, 140) ??
+    "Atendimento encerrado";
+
+  // Grava o registro imutável em archived_conversations (com retry em colisão rara de protocolo)
+  let arquivoCriado: { id: string } | null = null;
+  let erroArquivo: { code?: string; message?: string } | null = null;
+
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    const { data, error } = await supabase
+      .from("archived_conversations")
+      .insert({
+        phone: telefone,
+        customer_name: nomeCliente,
+        customer_role: papelCliente,
+        customer_city: cidadeCliente,
+        protocol_number: protocoloFinal,
+        queue_id: sessao?.queue_id ?? null,
+        queue_name: fila?.name ?? null,
+        closed_by_email: permissao.email,
+        closure_reason: motivo,
+        closure_notes: observacoes || null,
+        purchase_started_at: compraIniciadaEm,
+        started_at: iniciadaEm,
+        closed_at: new Date().toISOString(),
+        total_messages: snapshotMensagens.length,
+        last_message_preview: ultimaPreview,
+        messages_snapshot: snapshotMensagens,
+      })
+      .select("id")
+      .single();
+
+    if (!error && data) {
+      arquivoCriado = data;
+      erroArquivo = null;
+      break;
+    }
+
+    erroArquivo = error;
+    if (error?.code === "23505" && protocoloFinal) {
+      protocoloFinal = gerarNumeroProtocoloCompra();
+      continue;
+    }
+    break;
+  }
+
+  if (!arquivoCriado || erroArquivo) {
+    return {
+      sucesso: false,
+      mensagem:
+        "Não foi possível arquivar a conversa. Confirme se a migração 0013_protocolo_compra_e_conversas_arquivadas.sql foi aplicada no Supabase.",
+    };
+  }
+
+  // Marca todas as mensagens deste ciclo como pertencentes ao arquivo criado
+  await supabase
+    .from("whatsapp_messages")
+    .update({ archive_id: arquivoCriado.id })
+    .eq("phone", telefone)
+    .is("archive_id", null);
+
+  // Encerra e limpa a sessão ativa (mantendo nome do perfil para um eventual novo contato futuro)
+  await supabase
+    .from("whatsapp_sessions")
+    .update({
+      status: "ENCERRADA",
+      bot_paused: false,
+      assigned_admin_email: null,
+      current_step: "ENCERRADA",
+      protocol_number: null,
+      purchase_started_at: null,
+      archived_at: new Date().toISOString(),
+      last_message_preview: protocoloFinal
+        ? `Encerrada • Protocolo ${protocoloFinal}`
+        : "Atendimento encerrado e arquivado",
+      context: {
+        ...(nomePerfil ? { nomePerfilWhatsapp: nomePerfil } : {}),
+        ultimoProtocoloArquivado: protocoloFinal,
+      },
+    })
+    .eq("phone", telefone);
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/arquivados");
+  revalidatePath("/admin/filas");
+
+  return {
+    sucesso: true,
+    arquivoId: arquivoCriado.id,
+    numeroProtocolo: protocoloFinal,
+    mensagem: protocoloFinal
+      ? `Atendimento encerrado e arquivado com Protocolo ${protocoloFinal}!`
+      : "Atendimento encerrado e movido para Conversas Arquivadas!",
+  };
+}
+
+/**
+ * Reabre na Central WhatsApp uma conversa arquivada para iniciar novo contato.
+ */
+export async function reabrirConversaArquivadaAdmin(
+  dadosFormulario: FormData
+): Promise<void> {
+  const permissao = await verificarPermissaoAdminServidor("atender_whatsapp");
+  if (!permissao.permitido) return;
+
+  const telefoneBruto = String(dadosFormulario.get("telefone") ?? "").trim();
+  const telefone = normalizarTelefoneBrasil(telefoneBruto);
+  if (!/^[0-9]{10,15}$/.test(telefone)) return;
+
+  const supabase = await criarClienteSupabaseServidor();
+  await supabase
+    .from("whatsapp_sessions")
+    .update({
+      status: "ABERTA",
+      bot_paused: true,
+      assigned_admin_email: permissao.email,
+      current_step: "REABERTA_ATENDENTE",
+      last_message_preview: `Conversa reaberta por ${permissao.email}`,
+    })
+    .eq("phone", telefone);
+
+  await supabase.from("whatsapp_messages").insert({
+    phone: telefone,
+    sender_type: "SISTEMA",
+    sender_label: "Sistema PedePeça",
+    body: `Atendente (${permissao.email}) reabriu novo atendimento a partir do arquivo.`,
+    delivery_status: "REGISTRADA",
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/admin/arquivados");
+  redirect(`/admin?conversa=${encodeURIComponent(telefone)}`);
 }

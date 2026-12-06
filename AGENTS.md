@@ -23,10 +23,12 @@ Este projeto é um MVP de **Central de Busca e Compra de Peças Automotivas via 
    - Disparos para afiliados fora da janela de 24h devem usar Template de Utilidade aprovado.
 5. **Mercado Livre Afiliados:**
    - Utilizar apenas como **Opção 3 ou Fallback** para peças novas, sem canibalizar afiliados locais pagantes.
-6. **Versionamento, Deploys e Rollback (GitHub / Vercel):**
-   - Todo commit/deploy deve usar mensagem clara em **português do Brasil** descrevendo exatamente **o módulo e o que foi feito** no padrão `<tipo>(<modulo>): <resumo objetivo>` (ex.: `feat(webhook): valida assinatura HMAC da Meta e idempotencia wamid`, `fix(admin): ajusta rolagem interna do chat`).
-   - A cada entrega/deploy relevante, criar uma **tag Git anotada** com versão e nome descritivo (ex.: `v0.1.0-mvp-base-admin-whatsapp`, `v0.2.0-webhook-meta`), registrar as mudanças em `CHANGELOG.md` e subir com `git push --tags`, facilitando o rollback imediato em caso de bug.
-   - Sempre informar no chat o **hash do commit**, a **tag** e o resumo do que entrou naquela entrega.
+6. **Versionamento, Branches, Deploys e Rollback (GitHub / Vercel):**
+   - **Nomes reais e profissionais para branches e commits:** toda branch e todo commit devem usar nomes reais, claros e descritivos em **português do Brasil**, refletindo exatamente a entrega ou correção real (nunca usar nomes genéricos ou temporários como `teste`, `wip`, `ajustes`, `update` ou siglas artificiais).
+     - Padrão de branches: `<tipo>/<nome-real-da-entrega>` (ex.: `feature/configuracao-dns-dominio-loja`, `feature/erp-pecas-automotivas`, `fix/tamanho-chat-central-whatsapp`).
+     - Padrão de commits: `<tipo>(<modulo-real>): <descrição real e objetiva do que foi feito>` (ex.: `feat(webhook-whatsapp): valida assinatura HMAC da Meta e idempotência por wamid`, `fix(central-whatsapp): ajusta área útil da conversa em tela cheia`).
+   - A cada entrega/deploy relevante, criar uma **tag Git anotada** com versão e nome descritivo real (ex.: `v0.1.0-mvp-base-admin-whatsapp`, `v0.2.0-whatsapp-ia-erp-fluxos-filas`), registrar as mudanças em `CHANGELOG.md` e subir com `git push --tags`, facilitando o rollback imediato em caso de bug.
+   - Sempre informar no chat a **branch**, o **hash do commit**, a **tag** e o resumo do que entrou naquela entrega.
 
 ## Documentos Principais do Workspace
 - `CHANGELOG.md` — Histórico de versões/deploys e comandos rápidos de rollback.

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Archive,
   Bell,
   BellRing,
   Bot,
@@ -89,6 +90,15 @@ const GRUPOS_MENU_LATERAL: GrupoMenuLateral[] = [
         subtitulo: "Equipes e notificações",
         icone: Inbox,
         corIcone: "text-orange-400",
+        permissao: "atender_whatsapp",
+      },
+      {
+        href: "/admin/arquivados",
+        rotulo: "Conversas Arquivadas",
+        rotuloCurto: "Arquivo",
+        subtitulo: "Histórico e protocolos",
+        icone: Archive,
+        corIcone: "text-amber-300",
         permissao: "atender_whatsapp",
       },
       {

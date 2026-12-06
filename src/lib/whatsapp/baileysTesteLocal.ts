@@ -461,12 +461,20 @@ export async function processarMensagemRecebidaBaileysLocal(
     .maybeSingle();
 
   if (sessaoExistente) {
-    await supabaseAdmin
+    const { error: erroReabrir } = await supabaseAdmin
       .from("whatsapp_sessions")
       .update({
+        status: "ABERTA",
         last_message_preview: preview,
       })
       .eq("phone", telefone);
+
+    if (erroReabrir) {
+      await supabaseAdmin
+        .from("whatsapp_sessions")
+        .update({ last_message_preview: preview })
+        .eq("phone", telefone);
+    }
   } else {
     const variantes = variantesTelefoneBrasil(telefone);
     const { data: loja } = await supabaseAdmin
