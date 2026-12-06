@@ -297,10 +297,11 @@ export default async function PaginaPrincipalWhatsappAdmin({
   const [
     { count: totalAfiliadosAtivos },
     { count: totalPecasCatalogo },
-    { data: sessoesBanco, error: erroSessoesColunas },
+    sessoesResultado0013,
     { data: oficinasBanco },
     { data: afiliadosBanco },
     { data: mensagensRapidasBanco, error: erroMensagensRapidas },
+    { count: totalArquivadasBanco },
   ] = await Promise.all([
     clienteSupabase
       .from("suppliers")
@@ -313,8 +314,9 @@ export default async function PaginaPrincipalWhatsappAdmin({
     clienteSupabase
       .from("whatsapp_sessions")
       .select(
-        "phone, role, current_step, context, updated_at, bot_paused, assigned_admin_email, last_message_preview"
+        "phone, role, current_step, context, updated_at, bot_paused, assigned_admin_email, last_message_preview, status, protocol_number, purchase_started_at"
       )
+      .neq("status", "ENCERRADA")
       .order("updated_at", { ascending: false })
       .limit(30),
     clienteSupabase.from("workshops").select("phone, name, city"),
@@ -327,20 +329,83 @@ export default async function PaginaPrincipalWhatsappAdmin({
       .eq("is_active", true)
       .order("title", { ascending: true })
       .limit(40),
+    clienteSupabase
+      .from("archived_conversations")
+      .select("id", { count: "exact", head: true }),
   ]);
 
-  const telefonesSessoes = (sessoesBanco ?? []).map((s) => s.phone);
-  const { data: mensagensRecentesBanco, error: erroMensagens } =
-    telefonesSessoes.length > 0
-      ? await clienteSupabase
-          .from("whatsapp_messages")
-          .select(
-            "id, phone, sender_type, sender_label, body, interactive_buttons, delivery_status, media_type, media_url, media_mime_type, media_duration_seconds, created_at"
-          )
-          .in("phone", telefonesSessoes)
-          .order("created_at", { ascending: false })
-          .limit(500)
-      : { data: [], error: null };
+  // Fallback seguro caso a migração 0013 ainda não tenha sido aplicada no Supabase
+  let sessoesBanco: Array<{
+    phone: string;
+    role: string;
+    current_step: string;
+    context: unknown;
+    updated_at: string;
+    bot_paused: boolean;
+    assigned_admin_email: string | null;
+    last_message_preview: string | null;
+    protocol_number?: string | null;
+    purchase_started_at?: string | null;
+  }> = [];
+  let erroSessoesColunas = false;
+
+  if (sessoesResultado0013.error) {
+    const legadoSessoes = await clienteSupabase
+      .from("whatsapp_sessions")
+      .select(
+        "phone, role, current_step, context, updated_at, bot_paused, assigned_admin_email, last_message_preview"
+      )
+      .order("updated_at", { ascending: false })
+      .limit(30);
+    sessoesBanco = legadoSessoes.data ?? [];
+    erroSessoesColunas = Boolean(legadoSessoes.error);
+  } else {
+    sessoesBanco = sessoesResultado0013.data ?? [];
+  }
+
+  const telefonesSessoes = sessoesBanco.map((s) => s.phone);
+  let mensagensRecentesBanco: Array<{
+    id: string;
+    phone: string;
+    sender_type: string;
+    sender_label: string;
+    body: string;
+    interactive_buttons: unknown;
+    delivery_status: string;
+    media_type: string | null;
+    media_url: string | null;
+    media_mime_type: string | null;
+    media_duration_seconds: number | null;
+    created_at: string;
+  }> = [];
+  let erroMensagens = false;
+
+  if (telefonesSessoes.length > 0) {
+    const resMsgsAtivas = await clienteSupabase
+      .from("whatsapp_messages")
+      .select(
+        "id, phone, sender_type, sender_label, body, interactive_buttons, delivery_status, media_type, media_url, media_mime_type, media_duration_seconds, created_at"
+      )
+      .in("phone", telefonesSessoes)
+      .is("archive_id", null)
+      .order("created_at", { ascending: false })
+      .limit(500);
+
+    if (resMsgsAtivas.error) {
+      const resMsgsLegado = await clienteSupabase
+        .from("whatsapp_messages")
+        .select(
+          "id, phone, sender_type, sender_label, body, interactive_buttons, delivery_status, media_type, media_url, media_mime_type, media_duration_seconds, created_at"
+        )
+        .in("phone", telefonesSessoes)
+        .order("created_at", { ascending: false })
+        .limit(500);
+      mensagensRecentesBanco = resMsgsLegado.data ?? [];
+      erroMensagens = Boolean(resMsgsLegado.error);
+    } else {
+      mensagensRecentesBanco = resMsgsAtivas.data ?? [];
+    }
+  }
 
   // Reverte para ordem cronológica crescente por conversa sem nunca perder mensagens recentes
   const mensagensBanco = [...(mensagensRecentesBanco ?? [])].reverse();
@@ -425,6 +490,8 @@ export default async function PaginaPrincipalWhatsappAdmin({
         etapaAtual: s.current_step,
         botPausado: Boolean(s.bot_paused),
         atendenteResponsavel: s.assigned_admin_email ?? null,
+        numeroProtocolo: s.protocol_number ?? null,
+        compraIniciadaEm: s.purchase_started_at ?? null,
         ehDemonstracao: false,
         ultimaMensagemPreview:
           s.last_message_preview ?? ultima?.texto ?? `Etapa: ${s.current_step}`,
@@ -478,6 +545,7 @@ export default async function PaginaPrincipalWhatsappAdmin({
       conversasIniciais={conversasIniciais}
       mensagensRapidas={mensagensRapidas}
       telefoneInicialSolicitado={telefoneSolicitado}
+      totalArquivadas={totalArquivadasBanco ?? 0}
     />
   );
 }

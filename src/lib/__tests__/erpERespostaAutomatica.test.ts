@@ -22,6 +22,12 @@ import {
   esquemaSalvarFilaAtendimento,
   selecionarFilaParaLinha,
 } from "@/lib/filas/regrasFilasNotificacoes";
+import {
+  esquemaEncerrarConversa,
+  etapaOuMensagemIniciaCompra,
+  gerarNumeroProtocoloCompra,
+  montarMensagemEncerramentoWhatsapp,
+} from "@/lib/whatsapp/protocoloEArquivo";
 
 describe("ERP de Peças Automotivas — Regras Puras e Movimentações", () => {
   it("calcula saldo disponível respeitando reservas e nunca ficando negativo", () => {
@@ -371,5 +377,50 @@ describe("Filas de Atendimento com Múltiplos Usuários e Notificações", () =>
       ],
     });
     expect(multiplos.success).toBe(true);
+  });
+});
+
+describe("Protocolo de Compra, Encerramento e Arquivo de Conversas", () => {
+  it("gera número de protocolo no padrão PP-AAAAMMDD-NNNN", () => {
+    const proto = gerarNumeroProtocoloCompra(new Date("2026-12-05T15:00:00Z"));
+    expect(proto).toMatch(/^PP-20261205-\d{4}$/);
+  });
+
+  it("detecta corretamente o momento de início da compra para emitir protocolo", () => {
+    expect(etapaOuMensagemIniciaCompra({ tipoEtapa: "ESCOLHA_PAGAMENTO" })).toBe(true);
+    expect(etapaOuMensagemIniciaCompra({ tipoEtapa: "INSTRUCAO_PIX" })).toBe(true);
+    expect(etapaOuMensagemIniciaCompra({ tipoEtapa: "LIBERACAO_DESPACHO" })).toBe(true);
+    expect(etapaOuMensagemIniciaCompra({ intencaoIa: "CONFIRMACAO_PAGAMENTO" })).toBe(true);
+    expect(etapaOuMensagemIniciaCompra({ textoUsuario: "Confirmar peça agora" })).toBe(true);
+    expect(etapaOuMensagemIniciaCompra({ textoUsuario: "Quero pagar via Pix p/ Loja" })).toBe(true);
+
+    expect(etapaOuMensagemIniciaCompra({ tipoEtapa: "SAUDACAO_PECA", textoUsuario: "Olá, bom dia!" })).toBe(false);
+    expect(etapaOuMensagemIniciaCompra({ textoUsuario: "Tem farol do Onix?" })).toBe(false);
+  });
+
+  it("monta mensagem de encerramento com protocolo quando emitido e valida payload", () => {
+    const comProto = montarMensagemEncerramentoWhatsapp({
+      protocolo: "PP-20261205-4821",
+      motivo: "COMPRA_CONCLUIDA",
+    });
+    expect(comProto).toContain("PP-20261205-4821");
+    expect(comProto).toContain("finalizados");
+
+    const semProto = montarMensagemEncerramentoWhatsapp({
+      protocolo: null,
+      motivo: "DUVIDA_RESOLVIDA",
+    });
+    expect(semProto).not.toContain("Protocolo");
+
+    const valido = esquemaEncerrarConversa.safeParse({
+      telefone: "(51) 99266-5199",
+      motivo: "COMPRA_CONCLUIDA",
+      observacoes: "Motoboy despachado",
+      enviarMensagemCliente: true,
+    });
+    expect(valido.success).toBe(true);
+    if (valido.success) {
+      expect(valido.data.telefone).toBe("5551992665199");
+    }
   });
 });

@@ -105,6 +105,7 @@ export const VARIAVEIS_DISPONIVEIS_BOT = [
   { rotulo: "+ Condição", token: "{{condicao}}" },
   { rotulo: "+ Preço", token: "{{preco}}" },
   { rotulo: "+ Prazo", token: "{{prazo}}" },
+  { rotulo: "+ Protocolo", token: "{{protocolo}}" },
   { rotulo: "+ Pedido", token: "{{pedido_id}}" },
   { rotulo: "+ Loja", token: "{{loja}}" },
   { rotulo: "+ Chave Pix", token: "{{chave_pix}}" },

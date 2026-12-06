@@ -10,12 +10,16 @@ import {
 } from "react";
 import Link from "next/link";
 import {
+  Archive,
   ArrowLeft,
   Bot,
   Camera,
-  ClipboardList,
+  Check,
+  CheckCircle2,
+  Copy,
   Download,
   FileAudio,
+  FileBadge2,
   GitBranch,
   Headset,
   Info,
@@ -37,9 +41,16 @@ import {
 } from "lucide-react";
 import {
   alternarModoAtendimentoAdmin,
+  encerrarEArquivarConversaAdmin,
   enviarMensagemAtendenteAdmin,
   enviarMidiaAtendenteAdmin,
+  gerarProtocoloCompraConversaAdmin,
 } from "@/lib/whatsapp/acoesAtendimento";
+import {
+  gerarNumeroProtocoloCompra,
+  MOTIVOS_ENCERRAMENTO_ATENDIMENTO,
+  type MotivoEncerramentoConversa,
+} from "@/lib/whatsapp/protocoloEArquivo";
 import type {
   DetalheConversaAtendimento,
   MensagemHistoricoConversa,
@@ -60,6 +71,7 @@ interface PropriedadesCentralWhatsapp {
   conversasIniciais: DetalheConversaAtendimento[];
   mensagensRapidas?: MensagemRapidaItem[];
   telefoneInicialSolicitado?: string;
+  totalArquivadas?: number;
 }
 
 function formatarTextoWhatsapp(texto: string) {
@@ -93,6 +105,7 @@ export function CentralWhatsappPainel({
   conversasIniciais,
   mensagensRapidas = MENSAGENS_RAPIDAS_PADRAO,
   telefoneInicialSolicitado,
+  totalArquivadas = 0,
 }: PropriedadesCentralWhatsapp) {
   const [conversas, setConversas] =
     useState<DetalheConversaAtendimento[]>(conversasIniciais);
@@ -138,6 +151,17 @@ export function CentralWhatsappPainel({
     legenda: string;
   } | null>(null);
 
+  // Encerramento, Arquivamento e Protocolo de Compra
+  const [modalEncerrarAberto, setModalEncerrarAberto] = useState(false);
+  const [motivoEncerramento, setMotivoEncerramento] =
+    useState<MotivoEncerramentoConversa>("COMPRA_CONCLUIDA");
+  const [obsEncerramento, setObsEncerramento] = useState("");
+  const [enviarDespedidaCliente, setEnviarDespedidaCliente] = useState(true);
+  const [gerarProtocoloAoEncerrar, setGerarProtocoloAoEncerrar] =
+    useState(false);
+  const [protocoloCopiado, setProtocoloCopiado] = useState(false);
+  const [contadorArquivadas, setContadorArquivadas] = useState(totalArquivadas);
+
   // Gravação real de áudio pelo microfone + upload de foto/áudio
   const [gravandoAudio, setGravandoAudio] = useState(false);
   const [segundosGravacao, setSegundosGravacao] = useState(0);
@@ -159,6 +183,8 @@ export function CentralWhatsappPainel({
         return (
           c.nomeContato.toLowerCase().includes(q) ||
           c.cidade.toLowerCase().includes(q) ||
+          c.telefone.includes(q) ||
+          (c.numeroProtocolo ?? "").toLowerCase().includes(q) ||
           c.resumoVerificacao.pecaAtual.toLowerCase().includes(q) ||
           c.ultimaMensagemPreview.toLowerCase().includes(q)
         );
@@ -426,6 +452,144 @@ export function CentralWhatsappPainel({
     ).length,
   };
 
+  function emitirProtocoloManual(enviarAoCliente: boolean) {
+    if (!conversaAtual) return;
+    setAvisoOperacao(null);
+
+    if (conversaAtual.ehDemonstracao) {
+      const protoDemo =
+        conversaAtual.numeroProtocolo || gerarNumeroProtocoloCompra();
+      setConversas((ant) =>
+        ant.map((c) =>
+          c.id === conversaAtual.id
+            ? {
+                ...c,
+                numeroProtocolo: protoDemo,
+                compraIniciadaEm: new Date().toISOString(),
+                historico: [
+                  ...c.historico,
+                  {
+                    id: `proto-demo-${Date.now()}`,
+                    tipoRemetente: "SISTEMA",
+                    nomeRemetente: "Protocolo de Compra",
+                    texto: `📋 Protocolo gerado (demonstração): ${protoDemo}`,
+                    horario: horaAgoraCurta(),
+                  },
+                ],
+              }
+            : c
+        )
+      );
+      setAvisoOperacao(`Protocolo ${protoDemo} gerado na conversa de demonstração.`);
+      return;
+    }
+
+    iniciarTransicao(async () => {
+      const res = await gerarProtocoloCompraConversaAdmin({
+        telefone: conversaAtual.telefone,
+        enviarAoCliente,
+      });
+
+      if (!res.sucesso) {
+        setAvisoOperacao(res.mensagem);
+        return;
+      }
+
+      const proto = res.numeroProtocolo ?? null;
+      setConversas((ant) =>
+        ant.map((c) =>
+          c.id === conversaAtual.id
+            ? {
+                ...c,
+                numeroProtocolo: proto,
+                compraIniciadaEm: c.compraIniciadaEm ?? new Date().toISOString(),
+                historico: [
+                  ...c.historico,
+                  {
+                    id: `proto-${Date.now()}`,
+                    tipoRemetente: enviarAoCliente ? "ATENDENTE" : "SISTEMA",
+                    nomeRemetente: enviarAoCliente
+                      ? `Atendente (${emailAdmin})`
+                      : "Protocolo de Compra",
+                    texto: enviarAoCliente
+                      ? `📋 *Protocolo da sua compra PedePeça:* ${proto}`
+                      : `📋 Protocolo de compra gerado: ${proto}`,
+                    horario: horaAgoraCurta(),
+                    statusEntrega: res.statusEntrega,
+                  },
+                ],
+              }
+            : c
+        )
+      );
+      setAvisoOperacao(res.mensagem);
+    });
+  }
+
+  function confirmarEncerramentoEArquivamento() {
+    if (!conversaAtual) return;
+    setAvisoOperacao(null);
+
+    if (conversaAtual.ehDemonstracao) {
+      const protoDemo =
+        conversaAtual.numeroProtocolo ||
+        (motivoEncerramento === "COMPRA_CONCLUIDA" || gerarProtocoloAoEncerrar
+          ? gerarNumeroProtocoloCompra()
+          : null);
+      const restantes = conversas.filter((c) => c.id !== conversaAtual.id);
+      setModalEncerrarAberto(false);
+      setObsEncerramento("");
+      if (restantes.length > 0) {
+        setConversas(restantes);
+        setConversaId(restantes[0].id);
+      }
+      setAvisoOperacao(
+        protoDemo
+          ? `Conversa de demonstração encerrada (Protocolo ${protoDemo}). Conversas reais do WhatsApp são salvas permanentemente em Conversas Arquivadas.`
+          : "Conversa de demonstração encerrada. Conversas reais do WhatsApp são salvas permanentemente em Conversas Arquivadas."
+      );
+      return;
+    }
+
+    iniciarTransicao(async () => {
+      const res = await encerrarEArquivarConversaAdmin({
+        telefone: conversaAtual.telefone,
+        motivo: motivoEncerramento,
+        observacoes: obsEncerramento,
+        enviarMensagemCliente: enviarDespedidaCliente,
+        gerarProtocoloSeAusente: gerarProtocoloAoEncerrar,
+      });
+
+      if (!res.sucesso) {
+        setAvisoOperacao(res.mensagem);
+        return;
+      }
+
+      setModalEncerrarAberto(false);
+      setObsEncerramento("");
+      setGerarProtocoloAoEncerrar(false);
+      setContadorArquivadas((n) => n + 1);
+
+      const restantes = conversas.filter((c) => c.id !== conversaAtual.id);
+      if (restantes.length > 0) {
+        setConversas(restantes);
+        setConversaId(restantes[0].id);
+      }
+      setVisaoMobile("LISTA");
+      setAvisoOperacao(res.mensagem);
+    });
+  }
+
+  async function copiarProtocoloAtual(numero: string) {
+    try {
+      await navigator.clipboard.writeText(numero);
+      setProtocoloCopiado(true);
+      setTimeout(() => setProtocoloCopiado(false), 2000);
+    } catch {
+      // ignora erro de permissão clipboard
+    }
+  }
+
   const conteudoDetalhesVerificacao = (
     <div className="flex h-full flex-col overflow-y-auto bg-slate-50 p-4 dark:bg-[#0e1b2d]">
       <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-[#243955]">
@@ -468,6 +632,62 @@ export function CentralWhatsappPainel({
             ? `Bot pausado. Responsável: ${conversaAtual.atendenteResponsavel ?? emailAdmin}.`
             : "O bot está respondendo automaticamente. Assuma apenas se precisar intervir com o cliente."}
         </p>
+      </div>
+
+      {/* Protocolo de Compra da Conversa */}
+      <div className="superficie-card mt-3 space-y-2 rounded-2xl p-3.5 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <p className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            <FileBadge2 className="h-3.5 w-3.5 text-[#c2410c] dark:text-[#f97316]" />
+            Protocolo de Compra
+          </p>
+          {conversaAtual.numeroProtocolo && (
+            <button
+              type="button"
+              onClick={() => copiarProtocoloAtual(conversaAtual.numeroProtocolo!)}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-[#0f294a] hover:bg-slate-100 dark:border-[#243955] dark:bg-[#0b1626] dark:text-slate-200"
+            >
+              {protocoloCopiado ? (
+                <>
+                  <Check className="h-3 w-3 text-green-600" />
+                  Copiado
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3 w-3" />
+                  Copiar
+                </>
+              )}
+            </button>
+          )}
+        </div>
+
+        {conversaAtual.numeroProtocolo ? (
+          <div className="rounded-xl border border-green-200 bg-green-50 px-3 py-2 dark:border-green-500/35 dark:bg-green-500/15">
+            <p className="numero-tabular font-mono text-sm font-extrabold tracking-wide text-green-900 dark:text-green-200">
+              {conversaAtual.numeroProtocolo}
+            </p>
+            <p className="mt-0.5 text-[10px] font-medium text-green-800/80 dark:text-green-300/80">
+              Emitido a partir do momento da compra • preservado ao arquivar.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              Emitido automaticamente quando o cliente confirmar compra/pagamento
+              no fluxo, ou clique abaixo:
+            </p>
+            <button
+              type="button"
+              disabled={pendente}
+              onClick={() => emitirProtocoloManual(true)}
+              className="inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-3 text-[11px] font-extrabold text-orange-900 transition hover:bg-orange-100 disabled:opacity-50 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200"
+            >
+              <FileBadge2 className="h-3.5 w-3.5" />
+              Gerar e Enviar Protocolo
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Dados do Contato */}
@@ -589,13 +809,26 @@ export function CentralWhatsappPainel({
           Fluxo Bot
         </Link>
         <Link
-          href="/admin/pedidos"
-          className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 text-[11px] font-bold text-[#0f294a] transition hover:border-blue-300 hover:bg-blue-50 dark:border-[#243955] dark:bg-[#122136] dark:text-slate-100 dark:hover:border-blue-400/50 dark:hover:bg-[#192d48]"
+          href="/admin/arquivados"
+          className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-2 text-[11px] font-bold text-[#0f294a] transition hover:border-amber-300 hover:bg-amber-50 dark:border-[#243955] dark:bg-[#122136] dark:text-slate-100 dark:hover:border-amber-400/50 dark:hover:bg-[#192d48]"
         >
-          <ClipboardList className="h-3.5 w-3.5 text-blue-700 dark:text-blue-300" />
-          Pedidos
+          <Archive className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+          Arquivadas
         </Link>
       </div>
+
+      <button
+        type="button"
+        disabled={pendente}
+        onClick={() => {
+          setDetalhesAbertoMobile(false);
+          setModalEncerrarAberto(true);
+        }}
+        className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-extrabold text-red-700 transition hover:bg-red-100 disabled:opacity-50 dark:border-red-500/35 dark:bg-red-500/15 dark:text-red-200 dark:hover:bg-red-500/25"
+      >
+        <CheckCircle2 className="h-4 w-4" />
+        Encerrar e Arquivar Atendimento
+      </button>
     </div>
   );
 
@@ -629,6 +862,19 @@ export function CentralWhatsappPainel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/arquivados"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 transition hover:bg-amber-100 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25"
+          >
+            <Archive className="h-3.5 w-3.5 text-amber-700 dark:text-amber-300" />
+            Arquivadas
+            {contadorArquivadas > 0 && (
+              <span className="numero-tabular rounded-full bg-amber-200/80 px-1.5 text-[10px] font-extrabold text-amber-950 dark:bg-amber-400/25 dark:text-amber-100">
+                {contadorArquivadas}
+              </span>
+            )}
+          </Link>
+
           <Link
             href="/admin/canais"
             className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-green-200 bg-green-50 px-3 py-1.5 text-xs font-bold text-green-800 transition hover:bg-green-100 dark:border-green-500/35 dark:bg-green-500/15 dark:text-green-200 dark:hover:bg-green-500/25"
@@ -775,6 +1021,11 @@ export function CentralWhatsappPainel({
                         <span className="truncate rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-white/10 dark:text-slate-300">
                           {conversa.cidade}
                         </span>
+                        {conversa.numeroProtocolo && (
+                          <span className="numero-tabular rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200">
+                            {conversa.numeroProtocolo}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </button>
@@ -821,6 +1072,11 @@ export function CentralWhatsappPainel({
                   >
                     {conversaAtual.botPausado ? "Atendente ativo" : "Bot ativo"}
                   </span>
+                  {conversaAtual.numeroProtocolo && (
+                    <span className="numero-tabular hidden rounded-full border border-emerald-300/40 bg-emerald-500/25 px-2 py-0.5 font-mono text-[10px] font-extrabold text-emerald-50 md:inline-flex">
+                      {conversaAtual.numeroProtocolo}
+                    </span>
+                  )}
                 </div>
                 <p className="truncate text-[11px] text-emerald-100 dark:text-slate-300">
                   {conversaAtual.cidade} • {conversaAtual.telefoneExibicao}
@@ -870,7 +1126,7 @@ export function CentralWhatsappPainel({
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/30 bg-white/15 px-3 text-[11px] font-extrabold text-white transition hover:bg-white/25 disabled:opacity-50"
                 >
                   <Bot className="h-3.5 w-3.5" />
-                  <span>Devolver ao Bot</span>
+                  <span className="hidden sm:inline">Devolver ao Bot</span>
                 </button>
               ) : (
                 <button
@@ -883,6 +1139,17 @@ export function CentralWhatsappPainel({
                   <span>Assumir</span>
                 </button>
               )}
+
+              <button
+                type="button"
+                disabled={pendente}
+                onClick={() => setModalEncerrarAberto(true)}
+                title="Encerrar conversa e arquivar histórico"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-red-300/45 bg-red-600/90 px-3 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-red-700 disabled:opacity-50"
+              >
+                <Archive className="h-3.5 w-3.5" />
+                <span>Encerrar</span>
+              </button>
             </div>
           </div>
 
@@ -1256,6 +1523,147 @@ export function CentralWhatsappPainel({
             </div>
           </div>
         )}
+        {/* Modal de Encerramento e Arquivamento de Conversa */}
+        {modalEncerrarAberto && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Encerrar e arquivar conversa"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-xs"
+          >
+            <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-[#243955] dark:bg-[#122238]">
+              <div className="flex items-center justify-between border-b border-slate-200 bg-[#0f294a] px-4 py-3 text-white dark:border-[#243955]">
+                <div className="flex items-center gap-2">
+                  <Archive className="h-4 w-4 text-orange-400" />
+                  <div>
+                    <p className="text-xs font-extrabold">
+                      Encerrar e Arquivar Conversa
+                    </p>
+                    <p className="text-[11px] text-blue-200">
+                      {conversaAtual.nomeContato} •{" "}
+                      {conversaAtual.telefoneExibicao}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalEncerrarAberto(false)}
+                  aria-label="Fechar modal de encerramento"
+                  className="rounded-lg p-1 text-white hover:bg-white/15"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-4 p-4 text-xs">
+                {conversaAtual.numeroProtocolo ? (
+                  <div className="rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-green-900 dark:border-green-500/35 dark:bg-green-500/15 dark:text-green-200">
+                    <strong>Protocolo vinculado:</strong>{" "}
+                    <span className="font-mono font-extrabold">
+                      {conversaAtual.numeroProtocolo}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-blue-950 dark:border-blue-500/35 dark:bg-blue-500/15 dark:text-blue-200">
+                    Ao encerrar como <strong>Compra concluída</strong>, o número
+                    de protocolo será gerado automaticamente e salvo no arquivo.
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="motivo-encerramento"
+                    className="mb-1 block font-bold text-slate-700 dark:text-slate-200"
+                  >
+                    Motivo / Resultado do Atendimento *
+                  </label>
+                  <select
+                    id="motivo-encerramento"
+                    value={motivoEncerramento}
+                    onChange={(e) =>
+                      setMotivoEncerramento(
+                        e.target.value as MotivoEncerramentoConversa
+                      )
+                    }
+                    className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-semibold text-slate-900 dark:border-[#2c4364] dark:bg-[#0b1626] dark:text-white sm:text-xs"
+                  >
+                    {MOTIVOS_ENCERRAMENTO_ATENDIMENTO.map((m) => (
+                      <option key={m.valor} value={m.valor}>
+                        {m.rotulo}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="obs-encerramento"
+                    className="mb-1 block font-bold text-slate-700 dark:text-slate-200"
+                  >
+                    Observação interna (opcional)
+                  </label>
+                  <textarea
+                    id="obs-encerramento"
+                    rows={2}
+                    value={obsEncerramento}
+                    onChange={(e) => setObsEncerramento(e.target.value)}
+                    placeholder="Ex.: Peça entregue pelo motoboy, NF 4821 emitida..."
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-slate-900 dark:border-[#2c4364] dark:bg-[#0b1626] dark:text-white sm:text-xs"
+                  />
+                </div>
+
+                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-[#243955] dark:bg-[#0b1626]">
+                  <label className="flex cursor-pointer items-center gap-2 font-bold text-slate-700 dark:text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={enviarDespedidaCliente}
+                      onChange={(e) =>
+                        setEnviarDespedidaCliente(e.target.checked)
+                      }
+                      className="h-4 w-4 accent-orange-600"
+                    />
+                    Enviar mensagem de encerramento ao cliente no WhatsApp
+                  </label>
+
+                  {!conversaAtual.numeroProtocolo &&
+                    motivoEncerramento !== "COMPRA_CONCLUIDA" && (
+                      <label className="flex cursor-pointer items-center gap-2 font-semibold text-slate-600 dark:text-slate-300">
+                        <input
+                          type="checkbox"
+                          checked={gerarProtocoloAoEncerrar}
+                          onChange={(e) =>
+                            setGerarProtocoloAoEncerrar(e.target.checked)
+                          }
+                          className="h-4 w-4 accent-orange-600"
+                        />
+                        Gerar número de protocolo mesmo sem compra fechada
+                      </label>
+                    )}
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setModalEncerrarAberto(false)}
+                    className="min-h-[40px] rounded-xl border border-slate-300 px-4 font-bold text-slate-700 hover:bg-slate-50 dark:border-[#2c4364] dark:text-slate-200"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pendente}
+                    onClick={confirmarEncerramentoEArquivamento}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-red-600 px-4 font-extrabold text-white shadow-xs transition hover:bg-red-700 disabled:opacity-50"
+                  >
+                    <Archive className="h-4 w-4" />
+                    {pendente ? "Arquivando..." : "Encerrar e Arquivar"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Lightbox em Tela Cheia para Conferir Fotos de Peças / Comprovantes Pix */}
         {imagemAmpliada && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-xs">

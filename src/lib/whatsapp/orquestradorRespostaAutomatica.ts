@@ -32,6 +32,10 @@ import {
   formatarCentavosParaReal,
   formatarPrazoEntrega,
 } from "@/lib/utilitarios/moeda";
+import {
+  etapaOuMensagemIniciaCompra,
+  gerarNumeroProtocoloCompra,
+} from "@/lib/whatsapp/protocoloEArquivo";
 
 export interface PecaEncontradaErp {
   nome: string;
@@ -757,16 +761,53 @@ export async function processarRespostaAutomaticaWhatsapp(parametros: {
     return { respondeu: false, motivo: "SUPABASE_INDISPONIVEL" };
   }
 
-  // 1. Verifica sessão e pausa humana
-  const { data: sessao } = await supabaseAdmin
-    .from("whatsapp_sessions")
-    .select("phone, current_step, context, bot_paused")
-    .eq("phone", telefone)
-    .maybeSingle();
+  // 1. Verifica sessão, protocolo atual e pausa humana (com fallback se 0013 pendente)
+  let sessao: {
+    phone: string;
+    current_step: string;
+    context: unknown;
+    bot_paused: boolean;
+    protocol_number?: string | null;
+    purchase_started_at?: string | null;
+  } | null = null;
+
+  const { data: sessaoComProtocolo, error: erroColunasProtocolo } =
+    await supabaseAdmin
+      .from("whatsapp_sessions")
+      .select(
+        "phone, current_step, context, bot_paused, protocol_number, purchase_started_at"
+      )
+      .eq("phone", telefone)
+      .maybeSingle();
+
+  if (erroColunasProtocolo) {
+    const { data: sessaoLegado } = await supabaseAdmin
+      .from("whatsapp_sessions")
+      .select("phone, current_step, context, bot_paused")
+      .eq("phone", telefone)
+      .maybeSingle();
+    sessao = sessaoLegado ?? null;
+  } else {
+    sessao = sessaoComProtocolo ?? null;
+  }
 
   if (sessao?.bot_paused === true) {
     return { respondeu: false, motivo: "BOT_PAUSADO_HUMANO" };
   }
+
+  const colunas0013Disponiveis = !erroColunasProtocolo;
+  let protocoloAtual: string | null = sessao?.protocol_number ?? null;
+  let compraIniciadaEm: string | null = sessao?.purchase_started_at ?? null;
+  let protocoloGeradoNestaMensagem = false;
+
+  const garantirProtocoloCompra = () => {
+    if (!protocoloAtual) {
+      protocoloAtual = gerarNumeroProtocoloCompra();
+      compraIniciadaEm = new Date().toISOString();
+      protocoloGeradoNestaMensagem = true;
+    }
+    return protocoloAtual;
+  };
 
   const contextoAtual =
     sessao?.context && typeof sessao.context === "object"
@@ -823,14 +864,26 @@ export async function processarRespostaAutomaticaWhatsapp(parametros: {
     : ["atendente", "humano", "falar com pessoa", "reclamacao", "cancelar"];
 
   const carregarHistoricoCurto = async () => {
-    const { data: ultimasMsgs } = await supabaseAdmin
+    const { data: ultimasMsgs, error: erroFiltroArquivo } = await supabaseAdmin
       .from("whatsapp_messages")
       .select("sender_type, body")
       .eq("phone", telefone)
+      .is("archive_id", null)
       .order("created_at", { ascending: false })
       .limit(6);
 
-    return [...(ultimasMsgs ?? [])]
+    const lista = erroFiltroArquivo
+      ? (
+          await supabaseAdmin
+            .from("whatsapp_messages")
+            .select("sender_type, body")
+            .eq("phone", telefone)
+            .order("created_at", { ascending: false })
+            .limit(6)
+        ).data ?? []
+      : ultimasMsgs ?? [];
+
+    return [...lista]
       .reverse()
       .map((m) => `${m.sender_type === "USUARIO" ? "Cliente" : "Bot"}: ${m.body}`)
       .join("\n");
@@ -892,8 +945,21 @@ export async function processarRespostaAutomaticaWhatsapp(parametros: {
       nomeEtapaSessao = resIa.transferirHumano
         ? "AGUARDANDO_HUMANO"
         : `IA: ${fluxoVinculado.nomeFluxo}`;
+
+      if (
+        etapaOuMensagemIniciaCompra({
+          textoUsuario: textoRecebido,
+          intencaoIa: resIa.diagnosticoIa?.intencao,
+        })
+      ) {
+        garantirProtocoloCompra();
+      }
     } else {
       // FLUXO_VISUAL ou FLUXO_COM_IA
+      if (etapaOuMensagemIniciaCompra({ textoUsuario: textoRecebido })) {
+        garantirProtocoloCompra();
+      }
+
       const melhorPeca = fluxoVinculado.consultarCatalogo ? pecasErp[0] : undefined;
       const variaveisFluxo: Partial<Record<string, string>> = {
         loja: melhorPeca?.nomeLoja || fluxoVinculado.nomeLoja,
@@ -912,7 +978,8 @@ export async function processarRespostaAutomaticaWhatsapp(parametros: {
           ? formatarPrazoEntrega(melhorPeca.prazoMinutos)
           : "Hoje (a confirmar)",
         chave_pix: fluxoVinculado.chavePixLoja,
-        pedido_id: String(Math.floor(1000 + (Date.now() % 9000))),
+        pedido_id: protocoloAtual || String(Math.floor(1000 + (Date.now() % 9000))),
+        protocolo: protocoloAtual || "Em emissão",
         endereco_oficina: "endereço cadastrado",
       };
 
@@ -923,6 +990,9 @@ export async function processarRespostaAutomaticaWhatsapp(parametros: {
           fluxoVinculado.definicao,
           variaveisFluxo
         );
+        if (etapaOuMensagemIniciaCompra({ tipoEtapa: inicial.etapa.tipo })) {
+          garantirProtocoloCompra();
+        }
         textoResposta = inicial.texto;
         botoesResposta = inicial.botoes;
         novaEtapaFluxoId = inicial.etapa.id;
@@ -936,6 +1006,10 @@ export async function processarRespostaAutomaticaWhatsapp(parametros: {
           textoRecebido,
           variaveisFluxo
         );
+
+        if (etapaOuMensagemIniciaCompra({ tipoEtapa: passo.proximaEtapa?.tipo })) {
+          garantirProtocoloCompra();
+        }
 
         const naoEntendeuOpcao =
           passo.proximaEtapa?.id === etapaAtualFluxo &&
@@ -959,6 +1033,14 @@ export async function processarRespostaAutomaticaWhatsapp(parametros: {
             permitirTesteIntegrado: fluxoVinculado.usarTesteIaIntegrado,
             palavrasTransferencia,
           });
+          if (
+            etapaOuMensagemIniciaCompra({
+              textoUsuario: textoRecebido,
+              intencaoIa: resIa.diagnosticoIa?.intencao,
+            })
+          ) {
+            garantirProtocoloCompra();
+          }
           textoResposta = resIa.resposta;
           botoesResposta =
             passo.botoesProximos.length > 0
@@ -971,17 +1053,31 @@ export async function processarRespostaAutomaticaWhatsapp(parametros: {
               : "Chatbot IA PedePeça";
           pausarBotDepois = resIa.transferirHumano;
         } else {
-          textoResposta = passo.mensagemBotRenderizada;
-          botoesResposta = passo.botoesProximos;
+          // Se o protocolo foi emitido ao entrar nesta etapa de compra, re-renderiza com o protocolo real
+          const passoFinal = protocoloGeradoNestaMensagem
+            ? avancarEtapaFluxoBot(
+                fluxoVinculado.definicao,
+                etapaAtualFluxo,
+                textoRecebido,
+                {
+                  ...variaveisFluxo,
+                  pedido_id: protocoloAtual!,
+                  protocolo: protocoloAtual!,
+                }
+              )
+            : passo;
+
+          textoResposta = passoFinal.mensagemBotRenderizada;
+          botoesResposta = passoFinal.botoesProximos;
           origemMotor = "FLUXO_VISUAL";
 
-          if (passo.fluxoEncerrado || !passo.proximaEtapa) {
+          if (passoFinal.fluxoEncerrado || !passoFinal.proximaEtapa) {
             novaEtapaFluxoId = null;
             nomeEtapaSessao = "FLUXO_CONCLUIDO";
           } else {
-            novaEtapaFluxoId = passo.proximaEtapa.id;
-            nomeEtapaSessao = passo.proximaEtapa.titulo;
-            pausarBotDepois = passo.proximaEtapa.tipo === "ATENDENTE_HUMANO";
+            novaEtapaFluxoId = passoFinal.proximaEtapa.id;
+            nomeEtapaSessao = passoFinal.proximaEtapa.titulo;
+            pausarBotDepois = passoFinal.proximaEtapa.tipo === "ATENDENTE_HUMANO";
           }
         }
       }
@@ -1000,6 +1096,15 @@ export async function processarRespostaAutomaticaWhatsapp(parametros: {
       palavrasTransferencia,
     });
 
+    if (
+      etapaOuMensagemIniciaCompra({
+        textoUsuario: textoRecebido,
+        intencaoIa: resIa.diagnosticoIa?.intencao,
+      })
+    ) {
+      garantirProtocoloCompra();
+    }
+
     textoResposta = resIa.resposta;
     botoesResposta = resIa.botoesSugeridos;
     origemMotor = resIa.origemMotor;
@@ -1015,6 +1120,15 @@ export async function processarRespostaAutomaticaWhatsapp(parametros: {
 
   if (!textoResposta.trim()) {
     return { respondeu: false, motivo: "RESPOSTA_VAZIA" };
+  }
+
+  // Ao emitir o protocolo no momento da compra, garante que o cliente receba o código na resposta
+  if (
+    protocoloGeradoNestaMensagem &&
+    protocoloAtual &&
+    !textoResposta.includes(protocoloAtual)
+  ) {
+    textoResposta = `${textoResposta}\n\n📋 *Protocolo da compra:* ${protocoloAtual}`;
   }
 
   // 5. Dispara a resposta real pelo canal de origem
@@ -1063,6 +1177,13 @@ export async function processarRespostaAutomaticaWhatsapp(parametros: {
       current_step: nomeEtapaSessao,
       bot_paused: pausarBotDepois,
       last_message_preview: textoResposta.slice(0, 140),
+      ...(colunas0013Disponiveis
+        ? {
+            status: "ABERTA",
+            protocol_number: protocoloAtual,
+            purchase_started_at: compraIniciadaEm,
+          }
+        : {}),
       context: {
         ...contextoAtual,
         nomePerfilWhatsapp: nomePerfil,

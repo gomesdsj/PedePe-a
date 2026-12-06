@@ -91,6 +91,7 @@ const {
   DisconnectReason,
   downloadMediaMessage,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   useMultiFileAuthState,
 } = baileysModulo;
 
@@ -210,10 +211,21 @@ async function iniciarSocketBaileys() {
 
     let versaoWa;
     try {
-      const infoVersao = await fetchLatestBaileysVersion();
-      versaoWa = infoVersao.version;
+      if (typeof fetchLatestWaWebVersion === "function") {
+        const infoLive = await fetchLatestWaWebVersion({});
+        if (infoLive?.version) versaoWa = infoLive.version;
+      }
+      if (!versaoWa) {
+        const infoVersao = await fetchLatestBaileysVersion();
+        versaoWa = infoVersao.version;
+      }
     } catch {
-      versaoWa = undefined;
+      try {
+        const infoVersao = await fetchLatestBaileysVersion();
+        versaoWa = infoVersao.version;
+      } catch {
+        versaoWa = undefined;
+      }
     }
 
     const socket = makeWASocket({
