@@ -548,7 +548,7 @@ export async function encerrarEArquivarConversaAdmin(entrada: {
   const { data: sessao, error: erroSessao } = await supabase
     .from("whatsapp_sessions")
     .select(
-      "phone, role, context, queue_id, protocol_number, purchase_started_at, updated_at"
+      "phone, role, context, queue_id, bot_paused, protocol_number, purchase_started_at, updated_at"
     )
     .eq("phone", telefone)
     .maybeSingle();
@@ -558,6 +558,14 @@ export async function encerrarEArquivarConversaAdmin(entrada: {
       sucesso: false,
       mensagem:
         "Rode a migração 0013_protocolo_compra_e_conversas_arquivadas.sql no Supabase antes de encerrar e arquivar conversas.",
+    };
+  }
+
+  if (!sessao || sessao.bot_paused !== true) {
+    return {
+      sucesso: false,
+      mensagem:
+        "Assuma o atendimento humano antes de encerrar e arquivar esta conversa.",
     };
   }
 

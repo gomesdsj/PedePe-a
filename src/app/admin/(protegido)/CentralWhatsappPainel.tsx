@@ -817,18 +817,20 @@ export function CentralWhatsappPainel({
         </Link>
       </div>
 
-      <button
-        type="button"
-        disabled={pendente}
-        onClick={() => {
-          setDetalhesAbertoMobile(false);
-          setModalEncerrarAberto(true);
-        }}
-        className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-extrabold text-red-700 transition hover:bg-red-100 disabled:opacity-50 dark:border-red-500/35 dark:bg-red-500/15 dark:text-red-200 dark:hover:bg-red-500/25"
-      >
-        <CheckCircle2 className="h-4 w-4" />
-        Encerrar e Arquivar Atendimento
-      </button>
+      {conversaAtual.botPausado && (
+        <button
+          type="button"
+          disabled={pendente}
+          onClick={() => {
+            setDetalhesAbertoMobile(false);
+            setModalEncerrarAberto(true);
+          }}
+          className="mt-2 inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-extrabold text-red-700 transition hover:bg-red-100 disabled:opacity-50 dark:border-red-500/35 dark:bg-red-500/15 dark:text-red-200 dark:hover:bg-red-500/25"
+        >
+          <CheckCircle2 className="h-4 w-4" />
+          Encerrar e Arquivar Atendimento
+        </button>
+      )}
     </div>
   );
 
@@ -1119,15 +1121,28 @@ export function CentralWhatsappPainel({
               </button>
 
               {conversaAtual.botPausado ? (
-                <button
-                  type="button"
-                  disabled={pendente}
-                  onClick={() => alternarAssumirOuDevolver(false)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/30 bg-white/15 px-3 text-[11px] font-extrabold text-white transition hover:bg-white/25 disabled:opacity-50"
-                >
-                  <Bot className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Devolver ao Bot</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={pendente}
+                    onClick={() => alternarAssumirOuDevolver(false)}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-white/30 bg-white/15 px-3 text-[11px] font-extrabold text-white transition hover:bg-white/25 disabled:opacity-50"
+                  >
+                    <Bot className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Devolver ao Bot</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={pendente}
+                    onClick={() => setModalEncerrarAberto(true)}
+                    title="Encerrar conversa e arquivar histórico"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-red-300/45 bg-red-600/90 px-3 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-red-700 disabled:opacity-50"
+                  >
+                    <Archive className="h-3.5 w-3.5" />
+                    <span>Encerrar</span>
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"
@@ -1139,17 +1154,6 @@ export function CentralWhatsappPainel({
                   <span>Assumir</span>
                 </button>
               )}
-
-              <button
-                type="button"
-                disabled={pendente}
-                onClick={() => setModalEncerrarAberto(true)}
-                title="Encerrar conversa e arquivar histórico"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-red-300/45 bg-red-600/90 px-3 text-[11px] font-extrabold text-white shadow-xs transition hover:bg-red-700 disabled:opacity-50"
-              >
-                <Archive className="h-3.5 w-3.5" />
-                <span>Encerrar</span>
-              </button>
             </div>
           </div>
 
@@ -1523,8 +1527,8 @@ export function CentralWhatsappPainel({
             </div>
           </div>
         )}
-        {/* Modal de Encerramento e Arquivamento de Conversa */}
-        {modalEncerrarAberto && (
+        {/* Modal de Encerramento e Arquivamento de Conversa (somente quando assumido por humano) */}
+        {modalEncerrarAberto && conversaAtual.botPausado && (
           <div
             role="dialog"
             aria-modal="true"

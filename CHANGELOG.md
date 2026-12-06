@@ -4,7 +4,10 @@
 
 ---
 
-## `v0.2.1-encerramento-arquivo-protocolo-compra` *(Deploy em produção)*
+## `v0.2.2-encerrar-somente-atendente-humano` *(Deploy em produção)*
+- **Central WhatsApp (`/admin`) e Back-end (`acoesAtendimento.ts`):** o botão **Encerrar** (topo da conversa e painel de Detalhes) e a ação `encerrarEArquivarConversaAdmin` passam a ficar visíveis e permitidos **exclusivamente depois que o atendente clicar em Assumir** (`bot_paused = true`).
+
+## `v0.2.1-encerramento-arquivo-protocolo-compra` (`e9ff8dd`)
 - **Protocolo da Conversa a partir do Momento da Compra (`PP-AAAAMMDD-NNNN`):**
   - Emissão automática pelo motor do WhatsApp (`orquestradorRespostaAutomatica.ts`) assim que o cliente confirma a peça, entra em escolha de pagamento/Pix/despacho ou envia comprovante, além de botão manual **Gerar e Enviar Protocolo** na Central WhatsApp (`/admin`) e variável `{{protocolo}}` no editor de fluxos.
 - **Botão Encerrar + Arquivo Permanente de Conversas (`/admin/arquivados`):**
