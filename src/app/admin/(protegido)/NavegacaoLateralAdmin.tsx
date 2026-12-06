@@ -9,6 +9,7 @@ import {
   BellRing,
   Bot,
   Boxes,
+  Building2,
   ChevronDown,
   ClipboardList,
   ExternalLink,
@@ -24,11 +25,13 @@ import {
   Package,
   Plug,
   Radio,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Store,
   Users,
+  Wallet,
   Wrench,
   X,
 } from "lucide-react";
@@ -53,6 +56,7 @@ interface SubitemMenu {
   icone: React.ComponentType<{ className?: string }>;
   corIcone: string;
   permissao: ChavePermissaoAdmin;
+  sempreVisivel?: boolean;
   correspondenciaExata?: boolean;
 }
 
@@ -111,10 +115,19 @@ const GRUPOS_MENU_LATERAL: GrupoMenuLateral[] = [
         permissao: "gerenciar_mensagens_rapidas",
       },
       {
+        href: "/admin/oficinas",
+        rotulo: "Oficinas (Clientes)",
+        rotuloCurto: "Oficinas",
+        subtitulo: "CRM de oficinas B2B",
+        icone: Building2,
+        corIcone: "text-emerald-400",
+        permissao: "visualizar_pedidos",
+      },
+      {
         href: "/admin/pedidos",
         rotulo: "Pedidos e Cotações",
         rotuloCurto: "Pedidos",
-        subtitulo: "Fechamentos ativos",
+        subtitulo: "Top 3 e fechamentos",
         icone: ClipboardList,
         corIcone: "text-sky-300",
         permissao: "visualizar_pedidos",
@@ -183,6 +196,16 @@ const GRUPOS_MENU_LATERAL: GrupoMenuLateral[] = [
         corIcone: "text-orange-300",
         permissao: "gerenciar_usuarios_permissoes",
       },
+      {
+        href: "/admin/configuracoes",
+        rotulo: "Configurações e Conta",
+        rotuloCurto: "Conta",
+        subtitulo: "Senha e diagnóstico",
+        icone: Settings,
+        corIcone: "text-blue-300",
+        permissao: "visualizar_pedidos",
+        sempreVisivel: true,
+      },
     ],
   },
   {
@@ -229,6 +252,15 @@ const GRUPOS_MENU_LATERAL: GrupoMenuLateral[] = [
         permissao: "gerenciar_lojas_estoque",
       },
       {
+        href: "/admin/financeiro",
+        rotulo: "Financeiro e Planos",
+        rotuloCurto: "Financeiro",
+        subtitulo: "GMV, MRR e CSV",
+        icone: Wallet,
+        corIcone: "text-green-400",
+        permissao: "visualizar_pedidos",
+      },
+      {
         href: "/admin/visao-geral",
         rotulo: "Visão Geral",
         rotuloCurto: "Metas",
@@ -269,7 +301,9 @@ export function NavegacaoLateralAdmin({
   const gruposPermitidos = useMemo(() => {
     return GRUPOS_MENU_LATERAL.map((grupo) => ({
       ...grupo,
-      subitens: grupo.subitens.filter((sub) => permissoes[sub.permissao]),
+      subitens: grupo.subitens.filter(
+        (sub) => sub.sempreVisivel || permissoes[sub.permissao]
+      ),
     })).filter((grupo) => grupo.subitens.length > 0);
   }, [permissoes]);
 
@@ -496,7 +530,11 @@ export function NavegacaoLateralAdmin({
       <div className="mt-5 space-y-2.5 border-t border-white/15 pt-4">
         <BotaoAlternarTema variante="sidebar" />
 
-        <div className="rounded-xl border border-white/10 bg-[#0b1f38] px-3 py-2.5">
+        <Link
+          href="/admin/configuracoes"
+          onClick={() => setMenuMobileAberto(false)}
+          className="block rounded-xl border border-white/10 bg-[#0b1f38] px-3 py-2.5 transition hover:border-orange-400/50 hover:bg-[#102948]"
+        >
           <div className="flex items-center justify-between gap-1">
             <p className="truncate text-[10px] font-bold uppercase tracking-wider text-orange-300">
               {obterRotuloPerfil(perfilAdmin)}
@@ -507,7 +545,7 @@ export function NavegacaoLateralAdmin({
             {nomeAdmin}
           </p>
           <p className="truncate text-[11px] text-blue-200/70">{emailAdmin}</p>
-        </div>
+        </Link>
 
         <div className="grid grid-cols-2 gap-2">
           <Link

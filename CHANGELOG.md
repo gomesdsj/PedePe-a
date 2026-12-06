@@ -4,7 +4,21 @@
 
 ---
 
-## `v0.2.2-encerrar-somente-atendente-humano` *(Deploy em produção)*
+## `v0.3.0-oficinas-pedidos-financeiro-configuracoes-termos` *(Deploy em produção)*
+- **CRM de Oficinas Mecânicas e Funilarias (`/admin/oficinas`):**
+  - Cadastro, edição, busca, filtros por cidade/status, pausa/reativação e exclusão segura de oficinas compradoras (`public.workshops`), com KPIs de volume comprado e botão **Abrir no WhatsApp** (`/admin?conversa=<telefone>`).
+- **Mesa Completa de Cotações, Ranking Top 3 e Fechamento de Pedidos (`/admin/pedidos`):**
+  - Abertura manual de cotações (`quote_requests`) com execução automática do algoritmo de pontuação local (`quote_dispatches`).
+  - Registro de ofertas de lojas/CDVs (`quote_offers`) com preenchimento em 1 clique pelo Estoque ERP e recálculo automático do **Ranking Top 3** (60% preço + 40% prazo).
+  - Fechamento de pedido (`orders`) congelando valor em centavos, carimbando protocolo `PP-AAAAMMDD-NNNN` na sessão WhatsApp ativa e realizando baixa opcional de estoque (`SAIDA_VENDA`) no livro-razão `stock_movements`.
+- **Financeiro, Planos das Lojas e Exportação CSV (`/admin/financeiro`):**
+  - Painel de GMV transacionado, ticket médio, breakdown por forma de pagamento (`Pix p/ Loja`, `Na Entrega`, `Faturado`), ranking de lojas, simulador de MRR por mensalidade fixa, gestão rápida de planos (`TRIAL`/`ACTIVE`/`PAUSED`), patrimônio/margem do ERP e exportação CSV UTF-8 protegida contra CSV Formula Injection.
+- **Configurações da Central, Minha Conta e Diagnóstico (`/admin/configuracoes`):**
+  - Edição de nome de exibição, alteração de senha diretamente no Supabase Auth (`updateUser`) e diagnóstico ao vivo de todas as 15 tabelas (`0001`–`0013`), variáveis booleanas (sem expor segredos) e URL copiável do Webhook Meta.
+- **Compliance Público (`/termos`):**
+  - Nova página pública **Termos de Uso** cobrindo intermediação B2B, Lei do Desmanche CDV (`12.977/2014`), responsabilidade direta de pagamento/NF/garantia e LGPD, vinculada nos rodapés de `/` e `/privacidade`.
+
+## `v0.2.2-encerrar-somente-atendente-humano` (`b041fb9`)
 - **Central WhatsApp (`/admin`) e Back-end (`acoesAtendimento.ts`):** o botão **Encerrar** (topo da conversa e painel de Detalhes) e a ação `encerrarEArquivarConversaAdmin` passam a ficar visíveis e permitidos **exclusivamente depois que o atendente clicar em Assumir** (`bot_paused = true`).
 
 ## `v0.2.1-encerramento-arquivo-protocolo-compra` (`e9ff8dd`)
